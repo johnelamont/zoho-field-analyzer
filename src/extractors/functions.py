@@ -1,15 +1,23 @@
 """
 Deluge Functions Extractor
 Extracts all Deluge functions from Zoho CRM
+
+Fixed to work with actual ZohoAPIClient interface:
+- Uses session.get() with full URLs (like blueprints extractor)
+- Implements offset-based pagination (start/limit) matching Zoho's functions API
+- Parses Response objects correctly
 """
 from pathlib import Path
 from typing import Dict, Any, List
 import logging
+import time
 
 from .base import BaseExtractor
 from ..api.zoho_client import ZohoAPIClient
 
 logger = logging.getLogger(__name__)
+
+BASE_URL = 'https://crm.zoho.com/crm/v2'
 
 
 class FunctionsExtractor(BaseExtractor):
@@ -25,66 +33,105 @@ class FunctionsExtractor(BaseExtractor):
     
     def get_all_functions(self) -> List[Dict[str, Any]]:
         """
-        Get list of all functions using pagination
+        Get list of all functions using offset pagination.
         
-        Returns:
-            List of function metadata
+        Zoho's functions endpoint uses start/limit (not page-based):
+          GET /crm/v2/settings/functions?type=org&start=1&limit=50
+        Returns: { "functions": [...] }
         """
         logger.info("Fetching all functions...")
         
-        # Add type=org parameter as in original pull_scripts.py
-        functions = self.client.paginated_get(
-            endpoint='settings/functions',
-            start_param='start',
-            limit=50,
-            extra_params={'type': 'org'}
-        )
+        all_functions = []
+        start = 1
+        limit = 50
+        page = 1
         
-        logger.info(f"Found {len(functions)} total functions")
-        return functions
+        while True:
+            url = f"{BASE_URL}/settings/functions"
+            params = {
+                'type': 'org',
+                'start': start,
+                'limit': limit
+            }
+            
+            logger.info(f"  Page {page} (functions {start}-{start+limit-1})...")
+            
+            try:
+                response = self.client.session.get(url, params=params)
+                
+                if response.status_code != 200:
+                    logger.error(f"  Error: {response.status_code}")
+                    # Check for HTML response (credentials expired)
+                    if response.text and '<html' in response.text[:200].lower():
+                        logger.error("  Got HTML response -- credentials likely expired")
+                        logger.error(f"  Response preview: {response.text[:300]}")
+                    else:
+                        logger.error(f"  Response: {response.text[:500]}")
+                    break
+                
+                data = response.json()
+                functions = data.get('functions', [])
+                
+                if not functions:
+                    logger.info("  No more functions -- done")
+                    break
+                
+                all_functions.extend(functions)
+                logger.info(f"  Found {len(functions)} (total: {len(all_functions)})")
+                
+                # Fewer than limit means last page
+                if len(functions) < limit:
+                    break
+                
+                start += limit
+                page += 1
+                time.sleep(0.5)
+                
+            except Exception as e:
+                logger.error(f"  Exception fetching functions page {page}: {e}")
+                import traceback
+                logger.error(traceback.format_exc())
+                break
+        
+        logger.info(f"Found {len(all_functions)} total functions")
+        return all_functions
     
     def get_function_source(self, function_id: str) -> Dict[str, Any]:
         """
-        Get source code for a specific function
+        Get source code for a specific function.
         
-        Args:
-            function_id: Function ID
-            
-        Returns:
-            Function source data
+        Returns parsed JSON (not raw Response).
         """
-        endpoint = f'settings/functions/{function_id}'
+        url = f"{BASE_URL}/settings/functions/{function_id}"
         params = {
             'category': 'standalone',
             'source': 'crm',
             'language': 'deluge'
         }
         
-        return self.client.get(endpoint, params=params)
+        try:
+            response = self.client.session.get(url, params=params)
+            
+            if response.status_code != 200:
+                logger.warning(f"  Error getting source: {response.status_code}")
+                return {}
+            
+            return response.json()
+            
+        except Exception as e:
+            logger.error(f"  Exception getting function {function_id}: {e}")
+            return {}
     
     def extract_script_from_response(self, response: Dict[str, Any]) -> str:
-        """
-        Extract script content from API response
-        
-        Args:
-            response: API response
-            
-        Returns:
-            Script content or empty string
-        """
-        # Handle nested structure: {'functions': [{'script': '...'}]}
+        """Extract script content from API response"""
         if response and 'functions' in response and len(response['functions']) > 0:
             func_detail = response['functions'][0]
             return func_detail.get('script', '')
         return ''
     
     def extract(self) -> Dict[str, Any]:
-        """
-        Extract all Deluge functions and save to files
+        """Extract all Deluge functions and save to files"""
         
-        Returns:
-            Extraction results
-        """
         # Get all functions
         functions = self.get_all_functions()
         self.stats['total'] = len(functions)
@@ -107,7 +154,6 @@ class FunctionsExtractor(BaseExtractor):
             logger.info(f"[{i}/{len(functions)}] Extracting: {func_name}")
             
             try:
-                # Get source code
                 source_data = self.get_function_source(func_id)
                 script = self.extract_script_from_response(source_data)
                 
@@ -119,14 +165,12 @@ class FunctionsExtractor(BaseExtractor):
                         name_field='display_name'
                     )
                     
-                    # Combine header and script
                     full_content = header + script
                     
                     # Save to individual file
                     filename = f"{self.sanitize_filename(func_name)}_{func_id}.txt"
                     self.save_text(full_content, f"functions/{filename}")
                     
-                    # Add to collection
                     all_functions_data.append({
                         'metadata': func,
                         'script': script,
@@ -155,6 +199,9 @@ class FunctionsExtractor(BaseExtractor):
                     'reason': reason
                 })
                 self.stats['failed'] += 1
+            
+            # Rate limiting
+            time.sleep(0.5)
         
         # Save master index
         self.save_json(all_functions_data, 'functions_index.json')
@@ -174,11 +221,6 @@ class FunctionsExtractor(BaseExtractor):
 def main():
     """Standalone execution for testing"""
     import sys
-    from ..utils.logging_config import setup_logging
-    
-    setup_logging()
-    
-    # This would normally come from config
     print("This extractor should be run through the main extraction script")
     print("Usage: python -m src.extractors.main --client CLIENT_NAME --extract functions")
     sys.exit(1)
