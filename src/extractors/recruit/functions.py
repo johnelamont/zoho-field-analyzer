@@ -53,10 +53,11 @@ class RecruitFunctionsExtractor(BaseExtractor):
             params = {
                 'type': 'org',
                 'start': start,
-                'limit': limit
+                'limit': limit,
+                'language': 'deluge',
             }
 
-            logger.info(f"  Page {page} (functions {start}-{start+limit-1})...")
+            logger.info(f"  Page {page} (start={start}, limit={limit})...")
 
             try:
                 response = self.client.session.get(url, params=params)
@@ -81,10 +82,8 @@ class RecruitFunctionsExtractor(BaseExtractor):
                 all_functions.extend(functions)
                 logger.info(f"  Found {len(functions)} (total: {len(all_functions)})")
 
-                if len(functions) < limit:
-                    break
-
-                start += limit
+                # Next page offset = total items fetched so far
+                start = len(all_functions)
                 page += 1
                 time.sleep(0.5)
 

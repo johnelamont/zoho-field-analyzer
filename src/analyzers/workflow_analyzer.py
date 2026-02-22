@@ -2,10 +2,10 @@
 Workflow Analyzer
 
 Extracts field usage from workflow rules:
-  - criteria_details → READ usage (field evaluated in conditions)  
-  - field_updates actions → WRITE usage (field value set)
-  - functions actions → function references (analyzed by deluge analyzer)
-  - execute_when → trigger context
+  - criteria_details -> EVALUATE usage (field tested in conditions)  
+  - field_updates actions -> WRITE usage (field value set)
+  - functions actions -> function references (analyzed by deluge analyzer)
+  - execute_when -> trigger context
 """
 import json
 import logging
@@ -121,7 +121,7 @@ class WorkflowAnalyzer:
         value = criteria.get('value', '')
         
         self.tracker.add_usage(FieldUsage(
-            usage_type=UsageType.READ,
+            usage_type=UsageType.EVALUATE,
             source_type=SourceType.WORKFLOW,
             source_name=source_label,
             source_id=source_id,

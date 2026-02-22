@@ -26,34 +26,38 @@ def generate_module_synopsis(tracker: UsageTracker, module: str,
     - Alphabetical table of fields with label, api_name, type, usage summary, link
     """
     profiles = tracker.get_module_profiles(module)
-    used = [p for p in profiles if p.is_used]
-    unused = [p for p in profiles if not p.is_used]
+    referenced = [p for p in profiles if p.status.value == 'referenced']
+    unreferenced = [p for p in profiles if p.status.value == 'unreferenced']
+    disabled = [p for p in profiles if p.status.value == 'disabled']
     
     lines = []
     lines.append(f"# {module} - Field Synopsis")
     lines.append("")
     lines.append(f"**Total fields:** {len(profiles)} | "
-                 f"**Used in automation:** {len(used)} | "
-                 f"**Not used:** {len(unused)}")
+                 f"**Referenced:** {len(referenced)} | "
+                 f"**Unreferenced:** {len(unreferenced)} | "
+                 f"**Disabled:** {len(disabled)}")
     lines.append("")
     
     # Field table
     lines.append("## Fields")
     lines.append("")
-    lines.append("| Field Label | API Name | Type | Usage | Detail |")
-    lines.append("|---|---|---|---|---|")
+    lines.append("| Field Label | API Name | Type | Status | Usage | Detail |")
+    lines.append("|---|---|---|---|---|---|")
     
     for p in profiles:
         usage = p.usage_summary
+        status = p.status.value
         detail_link = f"[detail](fields/{module}_{p.api_name}.md)"
-        lines.append(f"| {p.field_label} | `{p.api_name}` | {p.data_type} | {usage} | {detail_link} |")
+        lines.append(f"| {p.field_label} | `{p.api_name}` | {p.data_type} | {status} | {usage} | {detail_link} |")
     
     lines.append("")
     
     # Summary by usage type
     lines.append("## Usage Summary")
     lines.append("")
-    lines.append(f"- **Read in conditions:** {sum(len(p.reads) for p in profiles)} times across {sum(1 for p in profiles if p.reads)} fields")
+    lines.append(f"- **Read (value used):** {sum(len(p.reads) for p in profiles)} times across {sum(1 for p in profiles if p.reads)} fields")
+    lines.append(f"- **Evaluated (conditions):** {sum(len(p.evaluations) for p in profiles)} times across {sum(1 for p in profiles if p.evaluations)} fields")
     lines.append(f"- **Written by automation:** {sum(len(p.writes) for p in profiles)} times across {sum(1 for p in profiles if p.writes)} fields")
     lines.append(f"- **Manual entry (blueprints):** {sum(len(p.entries) for p in profiles)} times across {sum(1 for p in profiles if p.entries)} fields")
     lines.append("")
@@ -93,10 +97,15 @@ def generate_field_detail(profile: FieldProfile, output_dir: Path) -> Path:
     # Usage summary
     lines.append("## Usage Summary")
     lines.append("")
-    if not profile.is_used:
-        lines.append("**This field is not used in any automation.**")
+    lines.append(f"**Status:** {profile.status.value}")
+    lines.append("")
+    if profile.status.value == 'disabled':
+        lines.append("**This field is hidden (visible=false) in Zoho. Not available in the UI.**")
+    elif profile.status.value == 'unreferenced':
+        lines.append("**This field is visible in Zoho but not referenced in any automation.**")
     else:
-        lines.append(f"- **Read (evaluated):** {len(profile.reads)} times")
+        lines.append(f"- **Read (value used):** {len(profile.reads)} times")
+        lines.append(f"- **Evaluated (condition):** {len(profile.evaluations)} times")
         lines.append(f"- **Written (updated):** {len(profile.writes)} times")
         lines.append(f"- **Manual entry:** {len(profile.entries)} times")
     lines.append("")
@@ -117,7 +126,7 @@ def generate_field_detail(profile: FieldProfile, output_dir: Path) -> Path:
             for w in bp_writes:
                 value = w.details.get('value', '')
                 update_name = w.details.get('update_name', '')
-                lines.append(f"- **{w.source_name}**")
+                lines.append(f"- **{w.source_name}** [{w.source_product}]")
                 if value:
                     lines.append(f"  - Set to: `{value}`")
                 if update_name:
@@ -131,7 +140,7 @@ def generate_field_detail(profile: FieldProfile, output_dir: Path) -> Path:
                 value = w.details.get('value', '')
                 action_name = w.details.get('action_name', '')
                 update_type = w.details.get('update_type', '')
-                lines.append(f"- **{w.source_name}**")
+                lines.append(f"- **{w.source_name}** [{w.source_product}]")
                 if action_name:
                     lines.append(f"  - Action: {action_name}")
                 if value:
@@ -146,39 +155,39 @@ def generate_field_detail(profile: FieldProfile, output_dir: Path) -> Path:
             for w in fn_writes:
                 line_num = w.details.get('line', '')
                 context = w.details.get('context', '')
-                lines.append(f"- **{w.source_name}**")
+                lines.append(f"- **{w.source_name}** [{w.source_product}]")
                 if line_num:
                     lines.append(f"  - Line: {line_num}")
                 if context:
                     lines.append(f"  - Code: `{context}`")
             lines.append("")
     
-    # READS - where is this field evaluated?
-    if profile.reads:
-        lines.append("## Read By (Evaluated In)")
+    # EVALUATIONS - where is this field tested in conditions?
+    if profile.evaluations:
+        lines.append("## Evaluated In (Conditions)")
         lines.append("")
         
-        bp_reads = [r for r in profile.reads if r.source_type == SourceType.BLUEPRINT]
-        wf_reads = [r for r in profile.reads if r.source_type == SourceType.WORKFLOW]
-        fn_reads = [r for r in profile.reads if r.source_type == SourceType.FUNCTION]
+        bp_evals = [e for e in profile.evaluations if e.source_type == SourceType.BLUEPRINT]
+        wf_evals = [e for e in profile.evaluations if e.source_type == SourceType.WORKFLOW]
+        fn_evals = [e for e in profile.evaluations if e.source_type == SourceType.FUNCTION]
         
-        if bp_reads:
+        if bp_evals:
             lines.append("### Blueprint Conditions")
             lines.append("")
-            for r in bp_reads:
-                lines.append(f"- **{r.source_name}**")
-                criteria = r.details.get('criteria_string', '')
+            for e in bp_evals:
+                lines.append(f"- **{e.source_name}** [{e.source_product}]")
+                criteria = e.details.get('criteria_string', '')
                 if criteria:
                     lines.append(f"  - Criteria: {criteria[:200]}")
             lines.append("")
         
-        if wf_reads:
+        if wf_evals:
             lines.append("### Workflow Conditions")
             lines.append("")
-            for r in wf_reads:
-                comparator = r.details.get('comparator', '')
-                value = r.details.get('value', '')
-                lines.append(f"- **{r.source_name}**")
+            for e in wf_evals:
+                comparator = e.details.get('comparator', '')
+                value = e.details.get('value', '')
+                lines.append(f"- **{e.source_name}** [{e.source_product}]")
                 if comparator:
                     cond = f"{comparator}"
                     if value:
@@ -189,12 +198,51 @@ def generate_field_detail(profile: FieldProfile, output_dir: Path) -> Path:
                     lines.append(f"  - Condition: {cond}")
             lines.append("")
         
+        if fn_evals:
+            lines.append("### Function Conditions")
+            lines.append("")
+            for e in fn_evals:
+                line_num = e.details.get('line', '')
+                context = e.details.get('context', '')
+                lines.append(f"- **{e.source_name}** [{e.source_product}]")
+                if line_num:
+                    lines.append(f"  - Line: {line_num}")
+                if context:
+                    lines.append(f"  - Code: `{context}`")
+            lines.append("")
+    
+    # READS - where is this field's value used?
+    if profile.reads:
+        lines.append("## Read By (Value Used)")
+        lines.append("")
+        
+        fn_reads = [r for r in profile.reads if r.source_type == SourceType.FUNCTION]
+        bp_reads = [r for r in profile.reads if r.source_type == SourceType.BLUEPRINT]
+        wf_reads = [r for r in profile.reads if r.source_type == SourceType.WORKFLOW]
+        
         if fn_reads:
             lines.append("### Function Reads")
             lines.append("")
             for r in fn_reads:
                 line_num = r.details.get('line', '')
-                lines.append(f"- **{r.source_name}**" + (f" (line {line_num})" if line_num else ""))
+                context = r.details.get('context', '')
+                lines.append(f"- **{r.source_name}** [{r.source_product}]" + (f" (line {line_num})" if line_num else ""))
+                if context:
+                    lines.append(f"  - Code: `{context}`")
+            lines.append("")
+        
+        if bp_reads:
+            lines.append("### Blueprint Reads")
+            lines.append("")
+            for r in bp_reads:
+                lines.append(f"- **{r.source_name}** [{r.source_product}]")
+            lines.append("")
+        
+        if wf_reads:
+            lines.append("### Workflow Reads")
+            lines.append("")
+            for r in wf_reads:
+                lines.append(f"- **{r.source_name}** [{r.source_product}]")
             lines.append("")
     
     # ENTRIES - blueprint manual entry
@@ -230,6 +278,7 @@ def generate_ai_export(tracker: UsageTracker, output_dir: Path) -> Path:
               "data_type": "picklist",
               "reads": [...],
               "writes": [...],
+              "evaluations": [...],
               "entries": [...]
             }
           }
@@ -250,10 +299,13 @@ def generate_ai_export(tracker: UsageTracker, output_dir: Path) -> Path:
                 "column_name": p.column_name,
                 "field_id": p.field_id,
                 "data_type": p.data_type,
+                "visible": p.visible,
+                "status": p.status.value,
                 "is_used": p.is_used,
                 "usage_summary": p.usage_summary,
                 "reads": [_usage_to_dict(u) for u in p.reads],
                 "writes": [_usage_to_dict(u) for u in p.writes],
+                "evaluations": [_usage_to_dict(u) for u in p.evaluations],
                 "entries": [_usage_to_dict(u) for u in p.entries],
             }
             module_data["fields"][p.api_name] = field_data
@@ -275,24 +327,27 @@ def generate_master_index(tracker: UsageTracker, output_dir: Path) -> Path:
     
     stats = tracker.stats()
     lines.append(f"**Total fields analyzed:** {stats['total_fields']}")
-    lines.append(f"**Fields used in automation:** {stats['used_fields']}")
-    lines.append(f"**Fields not in automation:** {stats['unused_fields']}")
+    lines.append(f"**Referenced (in automation):** {stats['referenced_fields']}")
+    lines.append(f"**Unreferenced (visible, no automation):** {stats['unreferenced_fields']}")
+    lines.append(f"**Disabled (hidden in Zoho):** {stats['disabled_fields']}")
     lines.append(f"**Total read references:** {stats['total_reads']}")
+    lines.append(f"**Total evaluate references:** {stats['total_evaluations']}")
     lines.append(f"**Total write references:** {stats['total_writes']}")
     lines.append(f"**Total manual entry references:** {stats['total_entries']}")
     lines.append("")
     
     lines.append("## Modules")
     lines.append("")
-    lines.append("| Module | Total Fields | Used | Unused | Synopsis |")
-    lines.append("|---|---|---|---|---|")
+    lines.append("| Module | Total | Referenced | Unreferenced | Disabled | Synopsis |")
+    lines.append("|---|---|---|---|---|---|")
     
     for module in sorted(tracker.get_all_modules()):
         profiles = tracker.get_module_profiles(module)
-        used = sum(1 for p in profiles if p.is_used)
-        unused = len(profiles) - used
+        referenced = sum(1 for p in profiles if p.status.value == 'referenced')
+        unreferenced = sum(1 for p in profiles if p.status.value == 'unreferenced')
+        disabled = sum(1 for p in profiles if p.status.value == 'disabled')
         link = f"[{module}]({module}_synopsis.md)"
-        lines.append(f"| {link} | {len(profiles)} | {used} | {unused} | [view]({module}_synopsis.md) |")
+        lines.append(f"| {link} | {len(profiles)} | {referenced} | {unreferenced} | {disabled} | [view]({module}_synopsis.md) |")
     
     lines.append("")
     
@@ -308,7 +363,7 @@ def generate_html_viewer(tracker: UsageTracker, output_dir: Path,
     Generate a self-contained interactive HTML viewer.
     
     Embeds all analysis data as JSON inside a single HTML file.
-    Client just double-clicks to open — no server, no unzipping.
+    Client just double-clicks to open -- no server, no unzipping.
     
     Args:
         tracker: Completed usage tracker with all field data
@@ -354,6 +409,8 @@ def generate_html_viewer(tracker: UsageTracker, output_dir: Path,
                 "column_name": p.column_name,
                 "field_id": p.field_id,
                 "data_type": p.data_type,
+                "visible": p.visible,
+                "status": p.status.value,
                 "is_used": p.is_used,
                 "usage_summary": p.usage_summary,
                 "reads": [_usage_to_dict(u) for u in p.reads],
@@ -384,6 +441,7 @@ def _usage_to_dict(usage) -> dict:
     return {
         "type": usage.usage_type.value,
         "source_type": usage.source_type.value,
+        "source_product": usage.source_product,
         "source_name": usage.source_name,
         "source_id": usage.source_id,
         "details": usage.details,

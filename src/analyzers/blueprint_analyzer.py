@@ -2,12 +2,12 @@
 Blueprint Analyzer
 
 Extracts field usage from blueprint transitions:
-  - Fields array (DURING tab) → ENTRY usage (user manually fills in)
-  - Actions.Fieldupdate (AFTER tab) → WRITE usage (automatic updates)
-  - Actions.Deluge → function references (analyzed separately by deluge analyzer)
-  - CriteriaString → READ usage (transition conditions)
+  - Fields array (DURING tab) -> ENTRY usage (user manually fills in)
+  - Actions.Fieldupdate (AFTER tab) -> WRITE usage (automatic updates)
+  - Actions.Deluge -> function references (analyzed separately by deluge analyzer)
+  - CriteriaString -> EVALUATE usage (transition conditions)
 
-Uses FieldsMeta + Rosetta Stone to resolve column_name → api_name.
+Uses FieldsMeta + Rosetta Stone to resolve column_name -> api_name.
 """
 import json
 import logging
@@ -124,7 +124,7 @@ class BlueprintAnalyzer:
                             source_label: str, source_id: str):
         """Analyze a single transition for field usage."""
         
-        # Build local column_name → field mapping from FieldsMeta
+        # Build local column_name -> field mapping from FieldsMeta
         local_field_map = self._build_fieldsmeta_map(trans, module)
         
         # 1. DURING tab - Fields array (user manual entry)
@@ -138,7 +138,7 @@ class BlueprintAnalyzer:
     
     def _build_fieldsmeta_map(self, trans: dict, module: str) -> Dict[str, str]:
         """
-        Build field_id → api_name mapping from FieldsMeta.
+        Build field_id -> api_name mapping from FieldsMeta.
         
         FieldsMeta gives us column_name (Name) and field_id (Id).
         We cross-reference with Rosetta Stone to get api_name.
@@ -284,7 +284,7 @@ class BlueprintAnalyzer:
         # The actual field references would need parsing.
         # For now, log it as context.
         self.tracker.add_usage(FieldUsage(
-            usage_type=UsageType.READ,
+            usage_type=UsageType.EVALUATE,
             source_type=SourceType.BLUEPRINT,
             source_name=source_label,
             source_id=source_id,

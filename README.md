@@ -1,18 +1,25 @@
 # Zoho Field Analyzer
 
-A comprehensive tool for extracting and analyzing Zoho CRM metadata to understand how and where field values are transformed across your CRM configuration.
+A comprehensive tool for extracting and analyzing Zoho metadata across multiple products (CRM, Recruit, Flow) to understand how and where field values are transformed across your configuration.
 
 ## Project Goals
 
 ### Phase 1: Data Extraction
-Extract all Zoho CRM metadata that affects field values:
+Extract metadata from multiple Zoho products:
+
+**Zoho CRM:**
 - Deluge Functions (standalone scripts)
 - Workflows (field updates, tasks, notifications)
 - Blueprints (transition logic)
 - Modules (field definitions, layouts)
-- Custom buttons and links
-- Field update actions
-- Web forms
+
+**Zoho Recruit:**
+- Deluge Functions (recruit-specific automation)
+- Modules (field configurations via HTML parsing)
+
+**Zoho Flow:**
+- Deluge Functions (flow automation scripts)
+- Flow Workflows (integration flows)
 
 ### Phase 2: Field Mapping Analysis
 Create a comprehensive "Rosetta Stone" that maps:
@@ -26,45 +33,59 @@ Create a comprehensive "Rosetta Stone" that maps:
 
 ```
 zoho-field-analyzer/
-├── src/                          # Source code
-│   ├── extractors/               # Data extraction from Zoho
-│   │   ├── __init__.py
+├── src/
+│   ├── extractors/               # Data extraction
+│   │   ├── main.py              # Extraction orchestrator
 │   │   ├── base.py              # Base extractor class
-│   │   ├── functions.py         # Extract Deluge functions
-│   │   ├── workflows.py         # Extract workflows
-│   │   ├── blueprints.py        # Extract blueprints
-│   │   ├── modules.py           # Extract module metadata
-│   │   └── custom_actions.py    # Extract buttons, links, etc.
-│   ├── analyzers/               # Data analysis
-│   │   ├── __init__.py
-│   │   ├── field_tracker.py    # Track field changes
-│   │   ├── dependency_graph.py  # Build dependency graphs
-│   │   └── rosetta_builder.py   # Build the Rosetta Stone
-│   ├── api/                     # API clients
-│   │   ├── __init__.py
-│   │   └── zoho_client.py      # Zoho API wrapper
-│   └── utils/                   # Utilities
-│       ├── __init__.py
-│       ├── file_helpers.py     # File operations
-│       └── logging_config.py   # Logging setup
-├── data/                        # Client-specific data
-│   └── {client_name}/
-│       ├── raw/                # Raw extracted data
-│       │   ├── functions/
-│       │   ├── workflows/
-│       │   ├── blueprints/
-│       │   └── modules/
-│       └── analyzed/           # Processed data
-│           └── field_mapping.json
-├── config/                      # Configuration files
-│   ├── client_template.yaml    # Template for new clients
-│   └── {client_name}.yaml      # Client-specific config
-├── output/                      # Final reports
-│   ├── {client}_rosetta_stone.json
-│   └── {client}_field_report.html
-├── tests/                       # Unit tests
-├── requirements.txt             # Python dependencies
-└── setup.py                     # Package setup
+│   │   ├── functions.py         # CRM Deluge functions
+│   │   ├── workflows.py         # CRM workflows
+│   │   ├── blueprints.py        # CRM blueprints
+│   │   ├── modules.py           # CRM module metadata
+│   │   ├── recruit/             # Zoho Recruit extractors
+│   │   │   ├── functions.py     # Recruit Deluge functions
+│   │   │   └── modules.py       # Recruit module configs (HTML)
+│   │   └── flow/                # Zoho Flow extractors
+│   │       ├── functions.py     # Flow Deluge functions
+│   │       └── flows.py         # Flow workflows
+│   ├── analyzers/               # Analysis pipeline
+│   │   ├── main.py              # Analysis orchestrator
+│   │   ├── rosetta.py           # Field mapping builder
+│   │   ├── blueprint_analyzer.py
+│   │   ├── workflow_analyzer.py
+│   │   ├── deluge_analyzer.py
+│   │   └── html_builder.py      # HTML report generator
+│   ├── api/
+│   │   └── zoho_client.py       # HTTP client (curl.exe wrapper)
+│   └── utils/
+│       ├── file_helpers.py
+│       └── logging_config.py
+├── config/                       # Credentials (plain text files)
+│   ├── {client}/                # CRM credentials
+│   │   ├── cookie.txt
+│   │   ├── csrf_token.txt
+│   │   └── org_id.txt
+│   ├── {client}-recruit/        # Recruit credentials
+│   └── {client}-flow/           # Flow credentials
+├── data/                         # Extracted data
+│   ├── {client}/raw/            # CRM data
+│   │   ├── modules/
+│   │   ├── blueprints/
+│   │   ├── workflows/
+│   │   └── functions/
+│   ├── {client}-recruit/raw/    # Recruit data
+│   │   ├── recruit_functions/
+│   │   └── recruit_modules/
+│   └── {client}-flow/raw/       # Flow data
+│       ├── flow_functions/
+│       └── flow_flows/
+├── output/                       # Analysis results
+│   └── {client}/
+│       ├── {client}_field_analysis.html  # Main deliverable
+│       ├── field_analysis.json           # AI-readable export
+│       └── rosetta_stone.json
+├── save_curl.py                  # Credential capture tool
+├── help.py                       # Context-aware help system
+└── requirements.txt
 ```
 
 ## Quick Start
@@ -75,93 +96,167 @@ zoho-field-analyzer/
 pip install -r requirements.txt
 ```
 
-### 2. Configuration
+### 2. Capture Credentials
 
-Create a client configuration file:
+For each Zoho product you want to extract from:
 
 ```bash
-cp config/client_template.yaml config/your_client.yaml
+# Open the product in Chrome DevTools
+# Copy a network request as cURL (any successful request)
+# Paste into curl.txt
+
+# Save CRM credentials
+python save_curl.py acme
+
+# Save Recruit credentials (optional)
+python save_curl.py acme-recruit
+
+# Save Flow credentials (optional)
+python save_curl.py acme-flow
 ```
 
-Edit `config/your_client.yaml` with your Zoho credentials:
-- Cookie header
-- CSRF token
-- Organization ID
+This creates credential files in `config/{client}/` directories.
 
 ### 3. Extract Data
 
 ```bash
-# Extract all data for a client
-python -m src.extractors.main --client your_client --extract-all
+# Extract CRM data (required for analysis)
+python -m src.extractors.main --client acme --extract modules workflows blueprints functions
 
-# Or extract specific types
-python -m src.extractors.main --client your_client --extract functions
-python -m src.extractors.main --client your_client --extract workflows
+# Extract Recruit data (optional)
+python -m src.extractors.main --client acme-recruit --extract recruit_functions recruit_modules
+
+# Extract Flow data (optional)
+python -m src.extractors.main --client acme-flow --extract flow_functions flow_flows
 ```
 
 ### 4. Analyze Data
 
 ```bash
-# Build the field mapping
-python -m src.analyzers.rosetta_builder --client your_client
-
-# Generate report
-python -m src.analyzers.rosetta_builder --client your_client --report html
+# Generate comprehensive field analysis HTML report
+# Automatically discovers and includes Recruit/Flow data
+python -m src.analyzers.main data/acme/raw output/acme Acme
 ```
 
-## Getting Zoho API Credentials
+The analyzer automatically finds sibling product data (e.g., `data/acme-recruit/raw`) and includes it in the analysis with appropriate badges ("Recruit Function", "Flow Function").
 
-Zoho CRM uses browser-based authentication. To extract credentials:
+## Getting Zoho Credentials
 
-1. Open Chrome DevTools (F12)
-2. Go to Network tab
-3. Navigate to Zoho CRM and perform any action
-4. Find a successful request (200 status)
-5. Copy the following headers:
-   - `Cookie` - The full cookie header value
-   - `x-zcsrf-token` - Include the `crmcsrfparam=` prefix
-   - `x-crm-org` - Your organization ID
+Zoho uses browser-based authentication. The `save_curl.py` script automates credential extraction:
 
-These credentials are temporary and will need to be refreshed periodically.
+### For CRM, Recruit, or Flow:
 
-## Multi-Client Support
+1. **Open Chrome DevTools** (F12) → Network tab
+2. **Navigate to the product:**
+   - CRM: `crm.zoho.com`
+   - Recruit: `recruit.zoho.com` → Setup → Modules → Page Layout (for recruit_modules)
+   - Flow: `flow.zoho.com`
+3. **Find a successful request** (200 status)
+4. **Right-click → Copy → Copy as cURL**
+5. **Paste into `curl.txt`** in project root
+6. **Run:** `python save_curl.py <client-name>`
 
-Each client gets isolated data storage:
+The script automatically:
+- Tests the credentials
+- Extracts cookie, CSRF token, org ID, and all headers
+- Saves to `config/{client-name}/` directory
+
+### Important Notes:
+
+- **Product-specific credentials:** Each product (CRM, Recruit, Flow) requires separate credentials
+- **Naming convention:** Use `client` for CRM, `client-recruit` for Recruit, `client-flow` for Flow
+- **Session duration:** Credentials typically last hours/days but can expire
+- **Refresh when needed:** Re-run `save_curl.py` if you get authentication errors
+
+## Multi-Client & Multi-Product Support
+
+Each client can have data from multiple Zoho products:
 
 ```
 data/
-├── acme_corp/
-│   ├── raw/...
-│   └── analyzed/...
-└── tech_startup/
-    ├── raw/...
-    └── analyzed/...
+├── acme/                    # CRM data
+│   └── raw/
+│       ├── modules/
+│       ├── workflows/
+│       ├── blueprints/
+│       └── functions/
+├── acme-recruit/            # Recruit data
+│   └── raw/
+│       ├── recruit_functions/
+│       └── recruit_modules/
+└── acme-flow/               # Flow data
+    └── raw/
+        ├── flow_functions/
+        └── flow_flows/
 ```
 
-Configuration files in `config/` manage credentials per client.
+The analyzer automatically discovers sibling products when analyzing CRM data.
+
+## Available Extractors
+
+### CRM Extractors
+- **modules** - Module metadata and field definitions
+- **workflows** - Workflow rules and field updates
+- **blueprints** - Blueprint transitions and validations
+- **functions** - Deluge function scripts
+
+### Recruit Extractors
+- **recruit_functions** - Deluge function scripts
+- **recruit_modules** - Module field configurations (via HTML parsing)
+
+### Flow Extractors
+- **flow_functions** - Deluge function scripts
+- **flow_flows** - Flow workflow definitions
 
 ## Output Formats
 
-The Rosetta Stone can be generated in multiple formats:
-- **JSON**: Machine-readable complete mapping
-- **HTML**: Interactive visual report
-- **CSV**: Spreadsheet-compatible field list
-- **GraphML**: Network graph for visualization tools
+The analysis produces:
+- **HTML Report** (`{client}_field_analysis.html`): Interactive, self-contained report with field usage details
+- **JSON Export** (`field_analysis.json`): Machine-readable analysis for AI/API consumption
+- **Rosetta Stone** (`rosetta_stone.json`): Complete field name mapping
+- **Markdown Files** (`modules/*.md`, `fields/*.md`): Per-module and per-field documentation
 
 ## Development
 
 ### Adding New Extractors
 
-1. Create a new file in `src/extractors/`
-2. Inherit from `BaseExtractor`
-3. Implement `extract()` method
-4. Register in `main.py`
+To add support for a new Zoho product (e.g., Desk, Creator):
 
-### Adding New Analyzers
+1. **Create extractor directory:** `src/extractors/desk/`
+2. **Inherit from BaseExtractor:** Implement `extract()` method
+3. **Register in main.py:** Add to `EXTRACTORS` dict and `PRODUCT_TEST_URLS`
+4. **Update PRODUCT_SOURCES:** Add to `src/analyzers/main.py` for auto-discovery
+5. **Update help.py:** Add to `PRODUCTS` dict for status tracking
+6. **Save credentials:** `python save_curl.py client-desk`
+7. **Extract data:** `python -m src.extractors.main --client client-desk --extract desk_functions`
 
-1. Create a new file in `src/analyzers/`
-2. Implement analysis logic
-3. Output to `data/{client}/analyzed/`
+### Key Technical Notes
+
+- **HTTP Client:** Uses `curl.exe` via PowerShell (Python's `requests` library corrupts Zoho cookies)
+- **HTML Endpoints:** Some extractors (like `recruit_modules`) parse HTML pages, not JSON APIs
+- **Status Detection:** HTML responses are valid (not errors) for HTML-based extractors
+- **Header Override:** Custom headers properly override base headers for per-request customization
+
+## Getting Help
+
+The project includes a context-aware help system that scans your directories and shows you exactly what to do next:
+
+```bash
+python help.py              # Overview + client status
+python help.py status       # Detailed per-client next steps
+python help.py setup        # Credential setup guide
+python help.py extract      # Extraction commands
+python help.py analyze      # Analysis pipeline
+python help.py products     # Multi-product guide
+python help.py data         # Directory structure
+python help.py all          # Show everything
+```
+
+The help system automatically detects:
+- Which clients have credentials configured
+- What data has been extracted
+- Which analysis reports exist
+- What commands to run next
 
 ## License
 

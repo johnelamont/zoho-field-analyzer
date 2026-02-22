@@ -23,7 +23,9 @@ from .workflows import WorkflowsExtractor
 from .blueprints import BlueprintsExtractor
 from .modules import ModulesExtractor
 from .recruit.functions import RecruitFunctionsExtractor
+from .recruit.modules import RecruitModulesExtractor
 from .flow.functions import FlowFunctionsExtractor
+from .flow.flows import FlowFlowsExtractor
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +37,9 @@ EXTRACTORS = {
     'blueprints': BlueprintsExtractor,
     'modules': ModulesExtractor,
     'recruit_functions': RecruitFunctionsExtractor,
+    'recruit_modules': RecruitModulesExtractor,
     'flow_functions': FlowFunctionsExtractor,
+    'flow_flows': FlowFlowsExtractor,
 }
 
 # Which Zoho product each extractor targets (for connection testing)
@@ -45,7 +49,9 @@ EXTRACTOR_PRODUCT = {
     'blueprints': 'crm',
     'modules': 'crm',
     'recruit_functions': 'recruit',
+    'recruit_modules': 'recruit',
     'flow_functions': 'flow',
+    'flow_flows': 'flow',
 }
 
 # Connection test URLs per product
@@ -53,6 +59,12 @@ PRODUCT_TEST_URLS = {
     'crm': 'https://crm.zoho.com/crm/v2/settings/functions?type=org&start=1&limit=1',
     'recruit': 'https://recruit.zoho.com/recruit/v2/settings/functions?type=org&start=1&limit=1',
     'flow': 'https://flow.zoho.com/rest/flow-deluge-functions/',
+}
+
+# Extractor-specific test URLs (override product defaults)
+# Used when an extractor needs different authentication than the standard API
+EXTRACTOR_TEST_URLS = {
+    'recruit_modules': None,  # Skip test - uses HTML endpoints with different auth
 }
 
 
@@ -136,18 +148,35 @@ def run_extraction(client_name: str, extractor_names: List[str],
     
     # Create API client
     client = create_api_client(config)
-    
+
     # Quick connection test before starting extraction
-    # Pick the right test URL based on which product we're extracting from
-    products = set(EXTRACTOR_PRODUCT.get(e, 'crm') for e in extractor_names)
-    test_product = list(products)[0]  # If mixed, test the first one
-    test_url = PRODUCT_TEST_URLS.get(test_product)
-    
-    logger.info("Testing credentials against %s...", test_product)
-    if not client.test_connection(test_url=test_url):
-        logger.error("Credential test failed! Refresh with: python save_curl.py %s", client_name)
-        return {'error': 'credentials_failed'}
-    logger.info("")
+    # Check if any extractor has a specific test URL override
+    test_url = None
+    skip_test = False
+
+    for extractor_name in extractor_names:
+        if extractor_name in EXTRACTOR_TEST_URLS:
+            extractor_test = EXTRACTOR_TEST_URLS[extractor_name]
+            if extractor_test is None:
+                # This extractor explicitly skips connection test
+                skip_test = True
+                logger.info(f"Skipping connection test for {extractor_name} (uses different auth)")
+                break
+            else:
+                test_url = extractor_test
+                break
+
+    # If no extractor-specific URL, use product default
+    if not skip_test and test_url is None:
+        products = set(EXTRACTOR_PRODUCT.get(e, 'crm') for e in extractor_names)
+        test_product = list(products)[0]  # If mixed, test the first one
+        test_url = PRODUCT_TEST_URLS.get(test_product)
+
+        logger.info("Testing credentials against %s...", test_product)
+        if not client.test_connection(test_url=test_url):
+            logger.error("Credential test failed! Refresh with: python save_curl.py %s", client_name)
+            return {'error': 'credentials_failed'}
+        logger.info("")
     
     # Get output directory
     output_dir = get_client_raw_dir(client_name, base_data_dir)
@@ -169,17 +198,33 @@ def run_extraction(client_name: str, extractor_names: List[str],
             
             if extractor_name == 'blueprints':
                 org_id = config['zoho_credentials']['org_id']
+                rate_limit_config = config.get('rate_limiting', {})
                 extractor = extractor_class(
                     client, output_dir, client_name,
                     org_id=org_id,
                     blueprint_id=blueprint_id,
                     module=blueprint_module,
-                    with_transitions=with_transitions
+                    with_transitions=with_transitions,
+                    rate_limit_config=rate_limit_config
                 )
             elif extractor_name == 'workflows':
                 extractor = extractor_class(
                     client, output_dir, client_name,
                     with_field_updates=with_field_updates
+                )
+            elif extractor_name == 'recruit_modules':
+                org_id = config['zoho_credentials'].get('org_id')
+                rate_limit_config = config.get('rate_limiting', {})
+                extractor = extractor_class(
+                    client, output_dir, client_name,
+                    org_id=org_id,
+                    rate_limit_config=rate_limit_config
+                )
+            elif extractor_name == 'flow_flows':
+                rate_limit_config = config.get('rate_limiting', {})
+                extractor = extractor_class(
+                    client, output_dir, client_name,
+                    rate_limit_config=rate_limit_config
                 )
             else:
                 extractor = extractor_class(client, output_dir, client_name)
@@ -221,10 +266,12 @@ Examples:
   
   # Extract Recruit data (needs Recruit credentials)
   python -m src.extractors.main --client blades-recruit --extract recruit_functions
-  
+  python -m src.extractors.main --client blades-recruit --extract recruit_modules
+
   # Extract Flow data (needs Flow credentials)
   python -m src.extractors.main --client blades-flow --extract flow_functions
-  
+  python -m src.extractors.main --client blades-flow --extract flow_flows
+
   # List available clients
   python -m src.extractors.main --list-clients
         """

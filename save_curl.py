@@ -168,6 +168,9 @@ def main():
     if product == 'flow':
         # Flow uses scope header instead of x-crm-org/x-zcsrf-token
         minimal_keys = ('scope', 'x-requested-with')
+    elif product == 'recruit':
+        # Recruit uses x-recruit-org instead of x-crm-org
+        minimal_keys = ('x-zcsrf-token', 'x-recruit-org', 'x-requested-with')
     else:
         minimal_keys = ('x-zcsrf-token', 'x-crm-org', 'x-requested-with')
     for name, value in headers.items():
@@ -200,8 +203,8 @@ def main():
         print()
         
         # Try adding headers one at a time to minimal
-        extra_headers = {k: v for k, v in headers.items() 
-                        if k.lower() not in ('x-zcsrf-token', 'x-crm-org', 'x-requested-with', 'cookie')}
+        extra_headers = {k: v for k, v in headers.items()
+                        if k.lower() not in ('x-zcsrf-token', 'x-crm-org', 'x-recruit-org', 'x-requested-with', 'cookie')}
         
         for name, value in extra_headers.items():
             test_headers = {**minimal_headers, name: value}
@@ -225,15 +228,25 @@ def main():
     if ok1 or ok2:
         d = Path('config') / client
         d.mkdir(parents=True, exist_ok=True)
-        
+
         # Save cookie
         (d / 'cookie.txt').write_text(cookie, encoding='utf-8')
-        
+
         # Save individual auth values
         csrf = headers.get('x-zcsrf-token', '')
-        org = headers.get('x-crm-org', '')
+
+        # Get org_id from headers (try both CRM and Recruit header names)
+        org = headers.get('x-crm-org', '') or headers.get('x-recruit-org', '')
+
+        # If no org in headers, try to extract from URL
+        if not org and url:
+            # Look for patterns like: org645207109 or crm/org{id}/ or recruit/org{id}/
+            org_match = re.search(r'/org(\d+)/', url)
+            if org_match:
+                org = org_match.group(1)
+
         static = headers.get('x-static-version', '')
-        
+
         (d / 'csrf_token.txt').write_text(csrf, encoding='utf-8')
         (d / 'org_id.txt').write_text(org, encoding='utf-8')
         if static:

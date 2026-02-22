@@ -6,8 +6,15 @@ Orchestrates the full analysis:
   2. Register all fields in usage tracker
   3. Run blueprint analyzer
   4. Run workflow analyzer  
-  5. Run Deluge function analyzer
+  5. Run Deluge function analyzer (CRM + auto-discovered products)
   6. Generate outputs (human + AI readable)
+
+Auto-discovery:
+  Given raw_dir = data/blades/raw, the pipeline looks for sibling
+  product extractions following the save_curl.py naming convention:
+    data/blades-recruit/raw/recruit_functions/
+    data/blades-flow/raw/flow_functions/
+  No copying required. Just extract each product and run the analyzer.
 """
 import json
 import logging
@@ -30,6 +37,62 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
+# =====================================================
+# Product source registry
+# =====================================================
+# To add a new Zoho product, just add an entry here.
+# The pipeline will auto-discover data/{client}-{suffix}/raw/{subdir}/
+#
+PRODUCT_SOURCES = {
+    'recruit': {
+        'suffix': 'recruit',            # blades -> blades-recruit
+        'subdir': 'recruit_functions',   # inside raw/
+        'prefix': 'Recruit Function',    # source label in output
+    },
+    'flow': {
+        'suffix': 'flow',
+        'subdir': 'flow_functions',
+        'prefix': 'Flow Function',
+    },
+    # Future products go here, e.g.:
+    # 'desk': {
+    #     'suffix': 'desk',
+    #     'subdir': 'desk_functions',
+    #     'prefix': 'Desk Function',
+    # },
+}
+
+
+def discover_product_dirs(raw_dir: Path) -> list:
+    """
+    Auto-discover sibling product extraction directories.
+
+    Given raw_dir = data/blades/raw, derives:
+      data_root = data/
+      base_client = blades
+    Then checks for each product in PRODUCT_SOURCES:
+      data/blades-recruit/raw/recruit_functions/
+      data/blades-flow/raw/flow_functions/
+
+    Returns list of (product_name, functions_dir, source_prefix) tuples.
+    """
+    # raw_dir = data/blades/raw  ->  client_dir = data/blades
+    client_dir = raw_dir.parent
+    data_root = client_dir.parent
+    base_client = client_dir.name  # "blades"
+
+    found = []
+    for product, cfg in PRODUCT_SOURCES.items():
+        sibling = data_root / f"{base_client}-{cfg['suffix']}" / 'raw' / cfg['subdir']
+        if sibling.exists() and any(sibling.glob("*.txt")):
+            found.append((product, sibling, cfg['prefix']))
+            logger.info(f"  Auto-discovered {product}: {sibling}")
+        else:
+            logger.debug(f"  No {product} data at {sibling}")
+
+    return found
+
+
 def run_analysis(raw_dir: Path, output_dir: Path, client_name: str = "Client"):
     """
     Run the complete field analysis pipeline.
@@ -47,13 +110,17 @@ def run_analysis(raw_dir: Path, output_dir: Path, client_name: str = "Client"):
     workflows_dir = raw_dir / 'workflows'
     functions_dir = raw_dir / 'functions'
     
-    # Validate directories exist
+    # Validate required CRM directories exist
     for d, name in [(modules_dir, 'modules'), (blueprints_dir, 'blueprints'),
                      (workflows_dir, 'workflows'), (functions_dir, 'functions')]:
         if not d.exists():
             logger.error(f"Missing directory: {d}")
             logger.error(f"Expected raw extraction data in {raw_dir}")
             return
+    
+    # Auto-discover sibling product extractions (Recruit, Flow, etc.)
+    logger.info("Discovering product data sources...")
+    product_dirs = discover_product_dirs(raw_dir)
     
     # Create output directory
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -85,6 +152,7 @@ def run_analysis(raw_dir: Path, output_dir: Path, client_name: str = "Client"):
                 column_name=field.column_name,
                 field_id=field.field_id,
                 data_type=field.data_type,
+                visible=field.visible,
             )
     
     initial_stats = tracker.stats()
@@ -116,11 +184,20 @@ def run_analysis(raw_dir: Path, output_dir: Path, client_name: str = "Client"):
     wf_analyzer.analyze_all(workflows_dir)
     
     # =====================================================
-    # Phase 5: Analyze Deluge functions
+    # Phase 5: Analyze Deluge functions (CRM + discovered products)
     # =====================================================
     logger.info("Phase 5: Analyzing Deluge functions...")
     deluge_analyzer = DelugeAnalyzer(rosetta, tracker)
-    deluge_analyzer.analyze_all(functions_dir)
+    
+    # 5a. CRM functions (always present)
+    deluge_analyzer.analyze_all(functions_dir, source_prefix="Function",
+                                source_product="crm")
+    
+    # 5b. Auto-discovered product functions (Recruit, Flow, etc.)
+    for product_name, product_dir, source_prefix in product_dirs:
+        logger.info(f"  Analyzing {product_name} functions from {product_dir}...")
+        deluge_analyzer.analyze_all(product_dir, source_prefix=source_prefix,
+                                    source_product=product_name)
     
     # =====================================================
     # Phase 6: Generate outputs
@@ -165,6 +242,7 @@ def run_analysis(raw_dir: Path, output_dir: Path, client_name: str = "Client"):
         'blueprint_stats': bp_analyzer.stats,
         'workflow_stats': wf_analyzer.stats,
         'deluge_stats': deluge_analyzer.stats,
+        'product_sources': ['crm'] + [p[0] for p in product_dirs],
     }
     
     html_filename = f"{client_name.lower().replace(' ', '_')}_field_analysis.html"
@@ -184,11 +262,14 @@ def run_analysis(raw_dir: Path, output_dir: Path, client_name: str = "Client"):
     logger.info("ANALYSIS COMPLETE")
     logger.info("=" * 60)
     logger.info(f"Client: {client_name}")
+    logger.info(f"Products: crm" + (", " + ", ".join(p[0] for p in product_dirs) if product_dirs else ""))
     logger.info(f"Total fields: {final_stats['total_fields']}")
-    logger.info(f"Used in automation: {final_stats['used_fields']}")
-    logger.info(f"Not used: {final_stats['unused_fields']}")
+    logger.info(f"  Referenced (in automation): {final_stats['referenced_fields']}")
+    logger.info(f"  Unreferenced (visible, no automation): {final_stats['unreferenced_fields']}")
+    logger.info(f"  Disabled (hidden in Zoho): {final_stats['disabled_fields']}")
     logger.info(f"Read references: {final_stats['total_reads']}")
     logger.info(f"Write references: {final_stats['total_writes']}")
+    logger.info(f"Evaluate references: {final_stats['total_evaluations']}")
     logger.info(f"Entry references: {final_stats['total_entries']}")
     logger.info(f"Time: {elapsed:.1f}s")
     logger.info(f"Output: {output_dir}")
@@ -201,7 +282,13 @@ if __name__ == '__main__':
         print()
         print("Example:")
         print("  python -m src.main data/blades/raw output/blades Blades")
-        print("  python -m src.main data/lamont/raw output/lamont Lamont")
+        print()
+        print("The pipeline auto-discovers sibling product extractions:")
+        print("  data/blades/raw/           <- CRM (required)")
+        print("  data/blades-recruit/raw/   <- Recruit (auto-detected)")
+        print("  data/blades-flow/raw/      <- Flow (auto-detected)")
+        print()
+        print("Just run save_curl.py for each product, extract, then analyze.")
         sys.exit(1)
     
     raw_dir = Path(sys.argv[1])

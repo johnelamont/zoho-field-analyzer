@@ -14,6 +14,7 @@ import time
 import logging
 from pathlib import Path
 from typing import Dict, Any, Optional, List
+from urllib.parse import quote_plus
 
 logger = logging.getLogger(__name__)
 
@@ -92,19 +93,29 @@ class ZohoAPIClient:
     def _build_curl_cmd(self, url: str, headers: Optional[Dict[str, str]] = None) -> list:
         """Build curl.exe command with all headers"""
         cmd = ['curl.exe', '-s', url]
-        
+
         # Add cookie via -b flag
         cmd.extend(['-b', self.cookie])
-        
-        # Add base headers
-        for name, value in self.base_headers.items():
-            cmd.extend(['-H', f'{name}: {value}'])
-        
-        # Add extra headers
+
+        # Merge headers: custom headers override base headers
+        merged_headers = {**self.base_headers}
         if headers:
+            # Override with custom headers (case-insensitive merge)
             for name, value in headers.items():
-                cmd.extend(['-H', f'{name}: {value}'])
-        
+                # Find and replace any existing header with same name (case-insensitive)
+                existing_key = None
+                for k in merged_headers:
+                    if k.lower() == name.lower():
+                        existing_key = k
+                        break
+                if existing_key:
+                    del merged_headers[existing_key]
+                merged_headers[name] = value
+
+        # Add all merged headers
+        for name, value in merged_headers.items():
+            cmd.extend(['-H', f'{name}: {value}'])
+
         return cmd
     
     def _exec_curl(self, cmd: list) -> tuple:
@@ -169,7 +180,7 @@ class ZohoAPIClient:
                 return 0, ''
             
             body = output.strip()
-            
+
             # Infer status from response content
             # Zoho returns JSON with "code" field on errors
             status = 200  # assume success
@@ -185,10 +196,15 @@ class ZohoAPIClient:
                 elif 'code' in j and j['code'] not in ('SUCCESS', '', 0):
                     status = 400
             except (json.JSONDecodeError, ValueError):
-                # Not JSON -- could be HTML login page
+                # Not JSON -- could be HTML
+                # Only treat as 401 if it's a login/error page (has "login" or "error" in content)
+                # Valid HTML responses (like PageLayout.do) should remain status 200
                 if '<html' in body.lower()[:200]:
-                    status = 401
-            
+                    lower_body = body.lower()
+                    if 'login' in lower_body[:1000] or 'sign in' in lower_body[:1000] or 'unauthorized' in lower_body[:1000]:
+                        status = 401
+                    # Otherwise keep status = 200 for legitimate HTML responses
+
             return status, body
             
         except subprocess.TimeoutExpired:
@@ -209,9 +225,9 @@ class ZohoAPIClient:
         Make GET request with retry logic.
         Returns CurlResponse (compatible with requests.Response).
         """
-        # Build URL with query params
+        # Build URL with query params (URL-encode values)
         if params:
-            param_str = '&'.join(f'{k}={v}' for k, v in params.items())
+            param_str = '&'.join(f'{k}={quote_plus(str(v))}' for k, v in params.items())
             full_url = f'{url}{"&" if "?" in url else "?"}{param_str}'
         else:
             full_url = url
@@ -306,8 +322,9 @@ class _SessionCompat:
         self.headers = client.base_headers
     
     def get(self, url: str, params: Optional[Dict[str, Any]] = None,
+            headers: Optional[Dict[str, str]] = None,
             **kwargs) -> CurlResponse:
-        return self._client.get(url, params=params)
+        return self._client.get(url, params=params, headers=headers)
     
     def post(self, url: str, data: Optional[Dict[str, Any]] = None,
              json: Optional[Dict[str, Any]] = None,

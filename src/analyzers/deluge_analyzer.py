@@ -4,10 +4,10 @@ Deluge Function Analyzer
 Smart analysis of Deluge scripts to identify field reads and writes.
 
 Strategy:
-  1. Track record variables: var = zoho.crm.getRecordById("Module", id) → var is a record
-  2. Track update maps: zoho.crm.updateRecord("Module", id, mapVar) → mapVar holds writes
-  3. .get("field") on record variables → READ
-  4. .put("field", val) on update map variables → WRITE
+  1. Track record variables: var = zoho.crm.getRecordById("Module", id) -> var is a record
+  2. Track update maps: zoho.crm.updateRecord("Module", id, mapVar) -> mapVar holds writes
+  3. .get("field") on record variables -> READ
+  4. .put("field", val) on update map variables -> WRITE
   5. Heuristics to exclude non-field maps (error logging, API params, etc.)
 """
 import re
@@ -87,21 +87,32 @@ class DelugeAnalyzer:
             'unresolved_writes': 0,
         }
     
-    def analyze_all(self, functions_dir: Path):
-        """Analyze all Deluge function scripts."""
+    def analyze_all(self, functions_dir: Path, source_prefix: str = "Function",
+                    source_product: str = "crm"):
+        """Analyze all Deluge function scripts in a directory.
+        
+        Args:
+            functions_dir: Directory containing .txt function files
+            source_prefix: Label prefix for source attribution.
+                           "Function" for CRM, "Recruit Function" for Recruit,
+                           "Flow Function" for Flow.
+            source_product: Product identifier ("crm", "recruit", "flow").
+        """
         for func_file in sorted(functions_dir.glob("*.txt")):
             try:
                 with open(func_file, encoding='utf-8', errors='ignore') as f:
                     content = f.read()
                 
                 func_name = self._extract_function_name(content, func_file)
-                self._analyze_function(content, func_name, func_file.stem)
+                self._analyze_function(content, func_name, func_file.stem,
+                                       source_prefix=source_prefix,
+                                       source_product=source_product)
                 self.stats['functions_processed'] += 1
                 
             except Exception as e:
                 logger.error(f"Error processing {func_file.name}: {e}")
         
-        logger.info(f"Deluge analysis complete: "
+        logger.info(f"Deluge analysis ({source_prefix}): "
                      f"{self.stats['functions_processed']} functions, "
                      f"{self.stats['field_reads']} reads, "
                      f"{self.stats['field_writes']} writes")
@@ -113,17 +124,20 @@ class DelugeAnalyzer:
                 return line.split(':', 1)[1].strip()
         return filepath.stem
     
-    def _analyze_function(self, content: str, func_name: str, source_id: str):
+    def _analyze_function(self, content: str, func_name: str, source_id: str,
+                          source_prefix: str = "Function",
+                          source_product: str = "crm"):
         """
-        Analyze a single Deluge function for field reads and writes.
+        Analyze a single Deluge function for field reads, evaluations, and writes.
         
         Uses variable flow tracking:
         1. Identify record variables (from getRecordById, etc.)
         2. Identify update maps (from Map() that feed into updateRecord)
-        3. Track .get() on records → READ
-        4. Track .put() on update maps → WRITE
+        3. Track .get() on records -> READ or EVALUATE (context-dependent)
+        4. Track .put() on update maps -> WRITE
         """
         lines = content.split('\n')
+        source_name = f"{source_prefix}: {func_name}"
         
         # Phase 1: Identify record variables and their modules
         record_vars = self._find_record_variables(content)
@@ -131,7 +145,7 @@ class DelugeAnalyzer:
         # Phase 2: Identify update maps and their target modules
         update_maps = self._find_update_maps(content)
         
-        # Phase 3: Scan all .get() calls on record variables → READs
+        # Phase 3: Scan all .get() calls on record variables -> READ or EVALUATE
         for match in RE_DOT_GET.finditer(content):
             var_name = match.group(1)
             field_name = match.group(2)
@@ -142,35 +156,32 @@ class DelugeAnalyzer:
             if var_name in record_vars:
                 module = record_vars[var_name]
                 line_num = content[:match.start()].count('\n') + 1
+                line_text = lines[line_num - 1] if line_num <= len(lines) else ''
                 
-                # Validate field exists in module
+                # Determine if this is a condition evaluation or a value read
+                usage_type = self._classify_get_usage(line_text)
+                
                 resolved = self.rosetta.resolve(module, api_name=field_name)
+                self.tracker.add_usage(FieldUsage(
+                    usage_type=usage_type,
+                    source_type=SourceType.FUNCTION,
+                    source_name=source_name,
+                    source_id=source_id,
+                    module=module,
+                    field_api_name=field_name,
+                    source_product=source_product,
+                    details={
+                        'line': line_num,
+                        'context': line_text.strip()[:200],
+                        'unresolved': not bool(resolved),
+                    }
+                ))
                 if resolved:
-                    self.tracker.add_usage(FieldUsage(
-                        usage_type=UsageType.READ,
-                        source_type=SourceType.FUNCTION,
-                        source_name=f"Function: {func_name}",
-                        source_id=source_id,
-                        module=module,
-                        field_api_name=field_name,
-                        details={'line': line_num}
-                    ))
                     self.stats['field_reads'] += 1
                 else:
-                    # Field not in Rosetta Stone - could be valid but custom
-                    # Still track it but mark as unresolved
-                    self.tracker.add_usage(FieldUsage(
-                        usage_type=UsageType.READ,
-                        source_type=SourceType.FUNCTION,
-                        source_name=f"Function: {func_name}",
-                        source_id=source_id,
-                        module=module,
-                        field_api_name=field_name,
-                        details={'line': line_num, 'unresolved': True}
-                    ))
                     self.stats['unresolved_reads'] += 1
         
-        # Phase 4: Scan all .put() calls on update maps → WRITEs
+        # Phase 4: Scan all .put() calls on update maps -> WRITEs
         for match in RE_DOT_PUT.finditer(content):
             var_name = match.group(1)
             field_name = match.group(2)
@@ -183,40 +194,75 @@ class DelugeAnalyzer:
             if var_name in update_maps:
                 module = update_maps[var_name]
                 line_num = content[:match.start()].count('\n') + 1
-                
-                # Try to extract the value being set
                 line_text = lines[line_num - 1] if line_num <= len(lines) else ''
                 
                 resolved = self.rosetta.resolve(module, api_name=field_name)
+                self.tracker.add_usage(FieldUsage(
+                    usage_type=UsageType.WRITE,
+                    source_type=SourceType.FUNCTION,
+                    source_name=source_name,
+                    source_id=source_id,
+                    module=module,
+                    field_api_name=field_name,
+                    source_product=source_product,
+                    details={
+                        'line': line_num,
+                        'context': line_text.strip()[:200],
+                        'unresolved': not bool(resolved),
+                    }
+                ))
                 if resolved:
-                    self.tracker.add_usage(FieldUsage(
-                        usage_type=UsageType.WRITE,
-                        source_type=SourceType.FUNCTION,
-                        source_name=f"Function: {func_name}",
-                        source_id=source_id,
-                        module=module,
-                        field_api_name=field_name,
-                        details={
-                            'line': line_num,
-                            'context': line_text.strip()[:200],
-                        }
-                    ))
                     self.stats['field_writes'] += 1
                 else:
-                    self.tracker.add_usage(FieldUsage(
-                        usage_type=UsageType.WRITE,
-                        source_type=SourceType.FUNCTION,
-                        source_name=f"Function: {func_name}",
-                        source_id=source_id,
-                        module=module,
-                        field_api_name=field_name,
-                        details={
-                            'line': line_num,
-                            'context': line_text.strip()[:200],
-                            'unresolved': True,
-                        }
-                    ))
                     self.stats['unresolved_writes'] += 1
+    
+    @staticmethod
+    def _classify_get_usage(line_text: str) -> UsageType:
+        """
+        Determine if a .get() on a line is a value READ or a condition EVALUATE.
+        
+        EVALUATE: line is part of a conditional test
+          if(record.get("Stage") == "Closed Won")
+          else if(record.get("Amount") > 1000)
+          } else if(record.get("Status") != null)
+          record.get("Phone") != null && ...
+          
+        READ: line assigns the value to a variable or passes it somewhere
+          email = record.get("Email")
+          info "The stage is: " + record.get("Stage")
+          sendmail(record.get("Email"), ...)
+        """
+        stripped = line_text.strip()
+        lower = stripped.lower()
+        
+        # Starts with if / else if -> definitely a condition
+        if lower.startswith('if') or lower.startswith('else') or lower.startswith('}'):
+            # Check it's actually a conditional keyword, not a variable like 'ifCount'
+            for prefix in ('if(', 'if (', 'else if', 'else{', '} else', '}else'):
+                if lower.startswith(prefix):
+                    return UsageType.EVALUATE
+        
+        # Line contains comparison operators around the .get() -> condition
+        # Look for patterns like: .get("X") == / != / > / < / >= / <=
+        if any(op in stripped for op in (' == ', ' != ', ' > ', ' < ', ' >= ', ' <= ')):
+            # But not if it's an assignment: result = (x == y)
+            # Heuristic: if line starts with if/while/}, it's a condition
+            # If line has = before ==, it could be assignment with comparison
+            # Simple: if there's no leading `varname =` before the comparison, it's eval
+            eq_pos = stripped.find('=')
+            dbl_eq = stripped.find('==')
+            neq = stripped.find('!=')
+            # Single = before == means assignment; skip those
+            if eq_pos >= 0 and (dbl_eq < 0 or eq_pos < dbl_eq) and (neq < 0 or eq_pos < neq):
+                return UsageType.READ  # Likely: result = something == something
+            return UsageType.EVALUATE
+        
+        # .contains(), .startsWith(), .endsWith() -> condition test
+        if '.contains(' in stripped or '.startsWith(' in stripped or '.endsWith(' in stripped:
+            return UsageType.EVALUATE
+        
+        # Default: it's a read
+        return UsageType.READ
     
     def _find_record_variables(self, content: str) -> Dict[str, str]:
         """

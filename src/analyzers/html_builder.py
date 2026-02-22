@@ -62,10 +62,13 @@ def _build_payload(tracker: UsageTracker, summary: dict) -> dict:
                 "column_name": p.column_name,
                 "field_id": p.field_id,
                 "data_type": p.data_type,
+                "visible": p.visible,
+                "status": p.status.value,
                 "is_used": p.is_used,
                 "usage_summary": p.usage_summary,
                 "reads": [_usage_to_dict(u) for u in p.reads],
                 "writes": [_usage_to_dict(u) for u in p.writes],
+                "evaluations": [_usage_to_dict(u) for u in p.evaluations],
                 "entries": [_usage_to_dict(u) for u in p.entries],
             }
         
@@ -78,6 +81,7 @@ def _usage_to_dict(usage) -> dict:
     return {
         "type": usage.usage_type.value,
         "source_type": usage.source_type.value,
+        "source_product": usage.source_product,
         "source_name": usage.source_name,
         "source_id": usage.source_id,
         "details": usage.details,
@@ -129,8 +133,14 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
   --tag-write-text: #6dd9a5;
   --tag-entry-bg: rgba(167,139,250,0.12);
   --tag-entry-text: #baa8fc;
+  --tag-evaluate-bg: rgba(96,165,250,0.12);
+  --tag-evaluate-text: #60a5fa;
   --tag-unused-bg: rgba(107,110,130,0.08);
   --tag-unused-text: #6b6e82;
+  --tag-disabled-bg: rgba(232,92,92,0.10);
+  --tag-disabled-text: #e07070;
+  --tag-unreferenced-bg: rgba(240,160,80,0.10);
+  --tag-unreferenced-text: #d4a050;
   --font-body: 'DM Sans', -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
   --radius: 8px;
@@ -409,6 +419,8 @@ body {
 .filter-btn.active-green { background: var(--accent-green); color: #000; border-color: var(--accent-green); }
 .filter-btn.active-orange { background: var(--accent-orange); color: #000; border-color: var(--accent-orange); }
 .filter-btn.active-purple { background: var(--accent-purple); color: #000; border-color: var(--accent-purple); }
+.filter-btn.active-blue { background: var(--accent-blue); color: #fff; border-color: var(--accent-blue); }
+.filter-btn.active-red { background: var(--accent-red); color: #fff; border-color: var(--accent-red); }
 
 .filter-count {
   font-family: var(--font-mono);
@@ -489,7 +501,10 @@ body {
 .usage-tag.read { background: var(--tag-read-bg); color: var(--tag-read-text); }
 .usage-tag.write { background: var(--tag-write-bg); color: var(--tag-write-text); }
 .usage-tag.entry { background: var(--tag-entry-bg); color: var(--tag-entry-text); }
+.usage-tag.evaluate { background: var(--tag-evaluate-bg); color: var(--tag-evaluate-text); }
 .usage-tag.unused { background: var(--tag-unused-bg); color: var(--tag-unused-text); }
+.usage-tag.disabled { background: var(--tag-disabled-bg); color: var(--tag-disabled-text); }
+.usage-tag.unreferenced { background: var(--tag-unreferenced-bg); color: var(--tag-unreferenced-text); }
 
 .field-detail-header { margin-bottom: 24px; }
 
@@ -562,6 +577,23 @@ body {
 .usage-section h3 .count-badge.read { background: var(--tag-read-bg); color: var(--tag-read-text); }
 .usage-section h3 .count-badge.write { background: var(--tag-write-bg); color: var(--tag-write-text); }
 .usage-section h3 .count-badge.entry { background: var(--tag-entry-bg); color: var(--tag-entry-text); }
+.usage-section h3 .count-badge.evaluate { background: var(--tag-evaluate-bg); color: var(--tag-evaluate-text); }
+
+.product-badge {
+  display: inline-block;
+  font-size: 9px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  margin-right: 4px;
+  background: rgba(167,139,250,0.15);
+  color: #baa8fc;
+}
+.product-badge.product-recruit { background: rgba(96,165,250,0.15); color: #60a5fa; }
+.product-badge.product-flow { background: rgba(251,191,36,0.15); color: #fbbf24; }
+.product-badge.product-desk { background: rgba(52,211,153,0.15); color: #34d399; }
 
 .usage-list { list-style: none; }
 
@@ -744,8 +776,9 @@ mark {
     </div>
     <div class="topbar-stats">
       <div class="stat-pill"><span class="num blue" id="statTotal">0</span> fields</div>
-      <div class="stat-pill"><span class="num green" id="statUsed">0</span> used</div>
-      <div class="stat-pill"><span class="num orange" id="statUnused">0</span> unused</div>
+      <div class="stat-pill"><span class="num green" id="statReferenced">0</span> referenced</div>
+      <div class="stat-pill"><span class="num orange" id="statUnreferenced">0</span> unreferenced</div>
+      <div class="stat-pill"><span class="num" id="statDisabled" style="color:var(--accent-red)">0</span> disabled</div>
     </div>
   </div>
   <div class="sidebar" id="sidebar"></div>
@@ -759,8 +792,9 @@ function init() {
   if (!DATA) { document.getElementById('mainContent').innerHTML = '<div class="empty-state"><div class="icon">&#9888;</div><p>No data loaded</p></div>'; return; }
   const s = DATA.summary.field_stats;
   document.getElementById('statTotal').textContent = s.total_fields.toLocaleString();
-  document.getElementById('statUsed').textContent = s.used_fields.toLocaleString();
-  document.getElementById('statUnused').textContent = s.unused_fields.toLocaleString();
+  document.getElementById('statReferenced').textContent = s.referenced_fields.toLocaleString();
+  document.getElementById('statUnreferenced').textContent = s.unreferenced_fields.toLocaleString();
+  document.getElementById('statDisabled').textContent = s.disabled_fields.toLocaleString();
   renderSidebar();
   renderOverview();
   document.getElementById('searchInput').addEventListener('input', (e) => {
@@ -833,17 +867,21 @@ function renderOverview() {
   });
   let html = '<div class="module-header"><h2>All Modules</h2><div class="module-stats">' +
     '<div class="module-stat-card"><div class="label">Total Fields</div><div class="value blue">' + s.total_fields.toLocaleString() + '</div></div>' +
-    '<div class="module-stat-card"><div class="label">Used</div><div class="value green">' + s.used_fields.toLocaleString() + '</div></div>' +
-    '<div class="module-stat-card"><div class="label">Unused</div><div class="value muted">' + s.unused_fields.toLocaleString() + '</div></div>' +
+    '<div class="module-stat-card"><div class="label">Referenced</div><div class="value green">' + s.referenced_fields.toLocaleString() + '</div></div>' +
+    '<div class="module-stat-card"><div class="label">Unreferenced</div><div class="value orange">' + s.unreferenced_fields.toLocaleString() + '</div></div>' +
+    '<div class="module-stat-card"><div class="label">Disabled</div><div class="value" style="color:var(--accent-red)">' + s.disabled_fields.toLocaleString() + '</div></div>' +
     '<div class="module-stat-card"><div class="label">Read Refs</div><div class="value blue">' + s.total_reads.toLocaleString() + '</div></div>' +
+    '<div class="module-stat-card"><div class="label">Evaluate Refs</div><div class="value blue">' + (s.total_evaluations||0).toLocaleString() + '</div></div>' +
     '<div class="module-stat-card"><div class="label">Write Refs</div><div class="value green">' + s.total_writes.toLocaleString() + '</div></div>' +
     '<div class="module-stat-card"><div class="label">Entry Refs</div><div class="value purple">' + s.total_entries.toLocaleString() + '</div></div>' +
     '</div></div><div class="overview-grid">';
   mods.forEach(mod => {
     const fields = Object.values(DATA.modules[mod].fields);
     const total = fields.length; const used = fields.filter(f => f.is_used).length;
+    const disabled = fields.filter(f => f.status === 'disabled').length;
+    const unreferenced = fields.filter(f => f.status === 'unreferenced').length;
     const pct = total > 0 ? ((used / total) * 100).toFixed(0) : 0;
-    html += '<div class="overview-module-card" data-module="' + mod + '"><div class="mod-name">' + mod.replace(/_/g, ' ') + '</div><div class="mod-stats"><span>' + used + ' used</span><span>' + (total - used) + ' unused</span></div><div class="mod-bar"><div class="mod-bar-fill" style="width:' + pct + '%"></div></div></div>';
+    html += '<div class="overview-module-card" data-module="' + mod + '"><div class="mod-name">' + mod.replace(/_/g, ' ') + '</div><div class="mod-stats"><span>' + used + ' referenced</span><span>' + unreferenced + ' unreferenced</span>' + (disabled > 0 ? '<span>' + disabled + ' disabled</span>' : '') + '</div><div class="mod-bar"><div class="mod-bar-fill" style="width:' + pct + '%"></div></div></div>';
   });
   html += '</div>';
   const main = document.getElementById('mainContent'); main.innerHTML = html; main.scrollTop = 0;
@@ -855,34 +893,41 @@ function renderOverview() {
 function renderModuleView(mod) {
   const modData = DATA.modules[mod]; if (!modData) return;
   const fields = Object.values(modData.fields);
-  const used = fields.filter(f => f.is_used); const unused = fields.filter(f => !f.is_used);
+  const referenced = fields.filter(f => f.status === 'referenced');
+  const unreferenced = fields.filter(f => f.status === 'unreferenced');
+  const disabled = fields.filter(f => f.status === 'disabled');
   const totalReads = fields.reduce((s, f) => s + f.reads.length, 0);
+  const totalEvals = fields.reduce((s, f) => s + f.evaluations.length, 0);
   const totalWrites = fields.reduce((s, f) => s + f.writes.length, 0);
   const totalEntries = fields.reduce((s, f) => s + f.entries.length, 0);
   const displayName = mod.replace(/_/g, ' ');
   let html = '<div class="breadcrumb"><a onclick="renderOverview()">All Modules</a><span class="sep">&#8250;</span><span>' + displayName + '</span></div>';
   html += '<div class="module-header"><h2>' + displayName + '</h2><div class="module-stats">' +
     '<div class="module-stat-card"><div class="label">Total Fields</div><div class="value blue">' + fields.length + '</div></div>' +
-    '<div class="module-stat-card"><div class="label">Used</div><div class="value green">' + used.length + '</div></div>' +
-    '<div class="module-stat-card"><div class="label">Unused</div><div class="value muted">' + unused.length + '</div></div>' +
+    '<div class="module-stat-card"><div class="label">Referenced</div><div class="value green">' + referenced.length + '</div></div>' +
+    '<div class="module-stat-card"><div class="label">Unreferenced</div><div class="value orange">' + unreferenced.length + '</div></div>' +
+    '<div class="module-stat-card"><div class="label">Disabled</div><div class="value" style="color:var(--accent-red)">' + disabled.length + '</div></div>' +
     '<div class="module-stat-card"><div class="label">Reads</div><div class="value blue">' + totalReads + '</div></div>' +
+    '<div class="module-stat-card"><div class="label">Evaluations</div><div class="value blue">' + totalEvals + '</div></div>' +
     '<div class="module-stat-card"><div class="label">Writes</div><div class="value green">' + totalWrites + '</div></div>' +
     '<div class="module-stat-card"><div class="label">Entries</div><div class="value purple">' + totalEntries + '</div></div></div></div>';
-  const fltrs = [['all','All',fields.length,''],['used','Used',used.length,'-green'],['unused','Unused',unused.length,''],['read','Has Reads',fields.filter(f=>f.reads.length>0).length,''],['write','Has Writes',fields.filter(f=>f.writes.length>0).length,'-green'],['entry','Has Entries',fields.filter(f=>f.entries.length>0).length,'-purple']];
+  const fltrs = [['all','All',fields.length,''],['referenced','Referenced',referenced.length,'-green'],['unreferenced','Unreferenced',unreferenced.length,'-orange'],['disabled','Disabled',disabled.length,'-red'],['read','Has Reads',fields.filter(f=>f.reads.length>0).length,''],['write','Has Writes',fields.filter(f=>f.writes.length>0).length,'-green'],['eval','Has Evaluations',fields.filter(f=>f.evaluations.length>0).length,'-blue'],['entry','Has Entries',fields.filter(f=>f.entries.length>0).length,'-purple']];
   html += '<div class="filters">';
   fltrs.forEach(([k,lbl,cnt,suf]) => { html += '<button class="filter-btn ' + (state.filter===k ? 'active'+suf : '') + '" data-filter="' + k + '">' + lbl + ' <span class="filter-count">' + cnt + '</span></button>'; });
   html += '</div>';
   let filtered = fields;
-  if (state.filter === 'used') filtered = fields.filter(f => f.is_used);
-  else if (state.filter === 'unused') filtered = fields.filter(f => !f.is_used);
+  if (state.filter === 'referenced') filtered = fields.filter(f => f.status === 'referenced');
+  else if (state.filter === 'unreferenced') filtered = fields.filter(f => f.status === 'unreferenced');
+  else if (state.filter === 'disabled') filtered = fields.filter(f => f.status === 'disabled');
   else if (state.filter === 'read') filtered = fields.filter(f => f.reads.length > 0);
   else if (state.filter === 'write') filtered = fields.filter(f => f.writes.length > 0);
+  else if (state.filter === 'eval') filtered = fields.filter(f => f.evaluations.length > 0);
   else if (state.filter === 'entry') filtered = fields.filter(f => f.entries.length > 0);
   filtered.sort((a, b) => {
     let va, vb;
     if (state.sortCol === 'label') { va = a.label.toLowerCase(); vb = b.label.toLowerCase(); }
     else if (state.sortCol === 'type') { va = a.data_type; vb = b.data_type; }
-    else if (state.sortCol === 'usage') { va = a.reads.length + a.writes.length + a.entries.length; vb = b.reads.length + b.writes.length + b.entries.length; }
+    else if (state.sortCol === 'usage') { va = a.reads.length + a.writes.length + a.evaluations.length + a.entries.length; vb = b.reads.length + b.writes.length + b.evaluations.length + b.entries.length; }
     else { va = a.label.toLowerCase(); vb = b.label.toLowerCase(); }
     if (typeof va === 'string') { const c = va.localeCompare(vb); return state.sortDir === 'asc' ? c : -c; }
     return state.sortDir === 'asc' ? va - vb : vb - va;
@@ -892,9 +937,11 @@ function renderModuleView(mod) {
   filtered.forEach(f => {
     const tags = [];
     if (f.reads.length) tags.push('<span class="usage-tag read">R:' + f.reads.length + '</span>');
+    if (f.evaluations.length) tags.push('<span class="usage-tag evaluate">Ev:' + f.evaluations.length + '</span>');
     if (f.writes.length) tags.push('<span class="usage-tag write">W:' + f.writes.length + '</span>');
     if (f.entries.length) tags.push('<span class="usage-tag entry">E:' + f.entries.length + '</span>');
-    if (!f.is_used) tags.push('<span class="usage-tag unused">unused</span>');
+    if (f.status === 'disabled') tags.push('<span class="usage-tag disabled">disabled</span>');
+    else if (f.status === 'unreferenced') tags.push('<span class="usage-tag unreferenced">unreferenced</span>');
     html += '<tr class="clickable" data-field="' + f.api_name + '"><td><div class="field-name-cell"><span class="label">' + esc(f.label) + '</span><span class="api">' + esc(f.api_name) + '</span></div></td><td><span class="type-badge">' + esc(f.data_type) + '</span></td><td><div class="usage-tags">' + tags.join('') + '</div></td></tr>';
   });
   html += '</tbody></table>';
@@ -918,10 +965,14 @@ function renderFieldDetail(mod, apiName) {
     '<div class="info-item"><div class="label">Column Name</div><div class="value mono">' + esc(f.column_name || '\u2014') + '</div></div>' +
     '<div class="info-item"><div class="label">Field ID</div><div class="value mono">' + esc(f.field_id || '\u2014') + '</div></div>' +
     '<div class="info-item"><div class="label">Data Type</div><div class="value">' + esc(f.data_type) + '</div></div>' +
-    '<div class="info-item"><div class="label">Usage</div><div class="value">' + (f.is_used ? f.usage_summary : 'Not used in automation') + '</div></div></div>';
+    '<div class="info-item"><div class="label">Usage</div><div class="value">' + (f.status === 'referenced' ? f.usage_summary : f.status === 'disabled' ? '<span style="color:var(--accent-red)">Disabled (hidden in Zoho)</span>' : '<span style="color:var(--accent-orange)">Unreferenced (visible, no automation)</span>') + '</div></div></div>';
   if (f.writes.length > 0) {
     html += '<div class="usage-section"><h3>Written By <span class="count-badge write">' + f.writes.length + '</span></h3><ul class="usage-list">';
     f.writes.forEach(u => { html += usageItemHtml(u, 'write'); }); html += '</ul></div>';
+  }
+  if (f.evaluations.length > 0) {
+    html += '<div class="usage-section"><h3>Evaluated In <span class="count-badge evaluate">' + f.evaluations.length + '</span></h3><ul class="usage-list">';
+    f.evaluations.forEach(u => { html += usageItemHtml(u, 'evaluate'); }); html += '</ul></div>';
   }
   if (f.reads.length > 0) {
     html += '<div class="usage-section"><h3>Read By <span class="count-badge read">' + f.reads.length + '</span></h3><ul class="usage-list">';
@@ -931,13 +982,15 @@ function renderFieldDetail(mod, apiName) {
     html += '<div class="usage-section"><h3>Manual Entry <span class="count-badge entry">' + f.entries.length + '</span></h3><ul class="usage-list">';
     f.entries.forEach(u => { html += usageItemHtml(u, 'entry'); }); html += '</ul></div>';
   }
-  if (!f.is_used) html += '<div class="empty-state" style="padding:40px"><div class="icon">&#128203;</div><p>This field is not referenced by any blueprint, workflow, or function.</p></div>';
+  if (f.status === 'disabled') html += '<div class="empty-state" style="padding:40px"><div class="icon">&#128683;</div><p>This field is <strong>disabled</strong> (visible=false in Zoho). It is hidden from the UI and not available for editing.</p></div>';
+  else if (f.status === 'unreferenced') html += '<div class="empty-state" style="padding:40px"><div class="icon">&#128203;</div><p>This field is <strong>unreferenced</strong>. It is visible in Zoho and available for editing, but not referenced by any blueprint, workflow, or function.</p></div>';
   const main = document.getElementById('mainContent'); main.innerHTML = html; main.scrollTop = 0;
 }
 
 function usageItemHtml(u, type) {
   const sourceClass = 'source-' + u.source_type;
   const sourceLabel = u.source_type.charAt(0).toUpperCase() + u.source_type.slice(1);
+  const productBadge = u.source_product && u.source_product !== 'crm' ? '<span class="product-badge product-' + u.source_product + '">' + u.source_product + '</span>' : '';
   let details = '';
   if (type === 'write') {
     if (u.details.value) details += '<div class="detail-line">Set to: <code>' + esc(String(u.details.value)) + '</code></div>';
@@ -945,7 +998,7 @@ function usageItemHtml(u, type) {
     if (u.details.update_name) details += '<div class="detail-line">Update: ' + esc(u.details.update_name) + '</div>';
     if (u.details.context) details += '<div class="detail-line"><code>' + esc(u.details.context) + '</code></div>';
     if (u.details.line) details += '<div class="detail-line">Line ' + u.details.line + '</div>';
-  } else if (type === 'read') {
+  } else if (type === 'evaluate') {
     if (u.details.comparator) {
       let cond = u.details.comparator;
       if (u.details.value) {
@@ -954,11 +1007,16 @@ function usageItemHtml(u, type) {
       }
       details += '<div class="detail-line">Condition: <code>' + cond + '</code></div>';
     }
+    if (u.details.criteria_string) details += '<div class="detail-line">Criteria: <code>' + esc(u.details.criteria_string.slice(0,200)) + '</code></div>';
+    if (u.details.context) details += '<div class="detail-line"><code>' + esc(u.details.context) + '</code></div>';
+    if (u.details.line) details += '<div class="detail-line">Line ' + u.details.line + '</div>';
+  } else if (type === 'read') {
+    if (u.details.context) details += '<div class="detail-line"><code>' + esc(u.details.context) + '</code></div>';
     if (u.details.line) details += '<div class="detail-line">Line ' + u.details.line + '</div>';
   } else if (type === 'entry') {
     details += '<div class="detail-line">' + (u.details.mandatory ? 'Required' : 'Optional') + '</div>';
   }
-  return '<li class="' + sourceClass + '"><div class="source-name"><span class="source-type-label">' + sourceLabel + '</span>' + esc(u.source_name) + '</div>' + details + '</li>';
+  return '<li class="' + sourceClass + '"><div class="source-name"><span class="source-type-label">' + sourceLabel + '</span>' + productBadge + esc(u.source_name) + '</div>' + details + '</li>';
 }
 
 function renderSearchResults() {
@@ -966,7 +1024,7 @@ function renderSearchResults() {
   for (const [mod, modData] of Object.entries(DATA.modules)) {
     for (const [apiName, f] of Object.entries(modData.fields)) {
       const haystack = (f.label + ' ' + f.api_name + ' ' + f.column_name + ' ' + f.field_id).toLowerCase();
-      if (haystack.includes(q)) results.push({ mod, apiName, field: f, score: f.is_used ? 1 : 0 });
+      if (haystack.includes(q)) results.push({ mod, apiName, field: f, score: f.status === 'referenced' ? 2 : f.status === 'unreferenced' ? 1 : 0 });
     }
   }
   results.sort((a, b) => b.score - a.score || a.field.label.localeCompare(b.field.label));
@@ -975,9 +1033,11 @@ function renderSearchResults() {
   capped.forEach(r => {
     const tags = [];
     if (r.field.reads.length) tags.push('<span class="usage-tag read">R:' + r.field.reads.length + '</span>');
+    if (r.field.evaluations.length) tags.push('<span class="usage-tag evaluate">Ev:' + r.field.evaluations.length + '</span>');
     if (r.field.writes.length) tags.push('<span class="usage-tag write">W:' + r.field.writes.length + '</span>');
     if (r.field.entries.length) tags.push('<span class="usage-tag entry">E:' + r.field.entries.length + '</span>');
-    if (!r.field.is_used) tags.push('<span class="usage-tag unused">unused</span>');
+    if (r.field.status === 'disabled') tags.push('<span class="usage-tag disabled">disabled</span>');
+    else if (r.field.status === 'unreferenced') tags.push('<span class="usage-tag unreferenced">unreferenced</span>');
     html += '<div class="search-result-item" data-module="' + r.mod + '" data-field="' + r.apiName + '"><span class="module-label">' + r.mod.replace(/_/g, ' ') + '</span><div class="field-info"><div class="label">' + highlight(r.field.label, state.searchQuery) + '</div><div class="api">' + highlight(r.field.api_name, state.searchQuery) + '</div></div><div class="usage-tags">' + tags.join('') + '</div></div>';
   });
   if (results.length === 0) html += '<div class="empty-state"><div class="icon">&#128269;</div><p>No fields match your search</p></div>';

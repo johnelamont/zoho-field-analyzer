@@ -21,17 +21,18 @@ class FieldEntry:
     """Single field with all its name variants and metadata."""
     
     __slots__ = ['module', 'field_label', 'api_name', 'column_name',
-                 'field_id', 'data_type', 'raw']
+                 'field_id', 'data_type', 'visible', 'raw']
     
     def __init__(self, module: str, field_label: str, api_name: str,
                  column_name: str, field_id: str, data_type: str,
-                 raw: dict):
+                 visible: bool, raw: dict):
         self.module = module
         self.field_label = field_label
         self.api_name = api_name
         self.column_name = column_name
         self.field_id = field_id
         self.data_type = data_type
+        self.visible = visible
         self.raw = raw  # Full field definition from modules JSON
     
     def __repr__(self):
@@ -110,6 +111,7 @@ class RosettaStone:
                 column_name=field_raw.get('column_name', ''),
                 field_id=str(field_raw.get('id', '')),
                 data_type=field_raw.get('data_type', ''),
+                visible=field_raw.get('available_in_user_layout', True),
                 raw=field_raw
             )
             
@@ -126,7 +128,7 @@ class RosettaStone:
                 self._global_by_id[entry.field_id] = entry
     
     def _build_aliases(self):
-        """Build module name aliases (Zoho internal names → API names)."""
+        """Build module name aliases (Zoho internal names -> API names)."""
         # Common Zoho internal-to-API mappings
         alias_map = {
             'Potentials': 'Deals',
@@ -192,6 +194,7 @@ class RosettaStone:
                     'column_name': f.column_name,
                     'field_id': f.field_id,
                     'data_type': f.data_type,
+                    'visible': f.visible,
                 }
                 for f in sorted(fields, key=lambda x: x.field_label.lower())
             ]
