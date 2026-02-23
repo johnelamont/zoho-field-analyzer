@@ -24,6 +24,7 @@ from .blueprints import BlueprintsExtractor
 from .modules import ModulesExtractor
 from .recruit.functions import RecruitFunctionsExtractor
 from .recruit.modules import RecruitModulesExtractor
+from .recruit.workflows import RecruitWorkflowsExtractor
 from .flow.functions import FlowFunctionsExtractor
 from .flow.flows import FlowFlowsExtractor
 
@@ -38,6 +39,7 @@ EXTRACTORS = {
     'modules': ModulesExtractor,
     'recruit_functions': RecruitFunctionsExtractor,
     'recruit_modules': RecruitModulesExtractor,
+    'recruit_workflows': RecruitWorkflowsExtractor,
     'flow_functions': FlowFunctionsExtractor,
     'flow_flows': FlowFlowsExtractor,
 }
@@ -50,6 +52,7 @@ EXTRACTOR_PRODUCT = {
     'modules': 'crm',
     'recruit_functions': 'recruit',
     'recruit_modules': 'recruit',
+    'recruit_workflows': 'recruit',
     'flow_functions': 'flow',
     'flow_flows': 'flow',
 }
@@ -65,6 +68,7 @@ PRODUCT_TEST_URLS = {
 # Used when an extractor needs different authentication than the standard API
 EXTRACTOR_TEST_URLS = {
     'recruit_modules': None,  # Skip test - uses HTML endpoints with different auth
+    'recruit_workflows': None,  # Skip test - uses HTML endpoints with different auth
 }
 
 
@@ -212,7 +216,7 @@ def run_extraction(client_name: str, extractor_names: List[str],
                     client, output_dir, client_name,
                     with_field_updates=with_field_updates
                 )
-            elif extractor_name == 'recruit_modules':
+            elif extractor_name in ('recruit_modules', 'recruit_workflows'):
                 org_id = config['zoho_credentials'].get('org_id')
                 rate_limit_config = config.get('rate_limiting', {})
                 extractor = extractor_class(

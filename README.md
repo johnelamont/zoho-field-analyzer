@@ -16,6 +16,7 @@ Extract metadata from multiple Zoho products:
 **Zoho Recruit:**
 - Deluge Functions (recruit-specific automation)
 - Modules (field configurations via HTML parsing)
+- Workflow Rules (triggers, conditions, actions via HTML parsing)
 
 **Zoho Flow:**
 - Deluge Functions (flow automation scripts)
@@ -43,7 +44,8 @@ zoho-field-analyzer/
 │   │   ├── modules.py           # CRM module metadata
 │   │   ├── recruit/             # Zoho Recruit extractors
 │   │   │   ├── functions.py     # Recruit Deluge functions
-│   │   │   └── modules.py       # Recruit module configs (HTML)
+│   │   │   ├── modules.py       # Recruit module configs (HTML)
+│   │   │   └── workflows.py     # Recruit workflow rules (HTML)
 │   │   └── flow/                # Zoho Flow extractors
 │   │       ├── functions.py     # Flow Deluge functions
 │   │       └── flows.py         # Flow workflows
@@ -74,7 +76,8 @@ zoho-field-analyzer/
 │   │   └── functions/
 │   ├── {client}-recruit/raw/    # Recruit data
 │   │   ├── recruit_functions/
-│   │   └── recruit_modules/
+│   │   ├── recruit_modules/
+│   │   └── recruit_workflows/
 │   └── {client}-flow/raw/       # Flow data
 │       ├── flow_functions/
 │       └── flow_flows/
@@ -124,7 +127,7 @@ This creates credential files in `config/{client}/` directories.
 python -m src.extractors.main --client acme --extract modules workflows blueprints functions
 
 # Extract Recruit data (optional)
-python -m src.extractors.main --client acme-recruit --extract recruit_functions recruit_modules
+python -m src.extractors.main --client acme-recruit --extract recruit_functions recruit_modules recruit_workflows
 
 # Extract Flow data (optional)
 python -m src.extractors.main --client acme-flow --extract flow_functions flow_flows
@@ -183,7 +186,8 @@ data/
 ├── acme-recruit/            # Recruit data
 │   └── raw/
 │       ├── recruit_functions/
-│       └── recruit_modules/
+│       ├── recruit_modules/
+│       └── recruit_workflows/
 └── acme-flow/               # Flow data
     └── raw/
         ├── flow_functions/
@@ -203,6 +207,7 @@ The analyzer automatically discovers sibling products when analyzing CRM data.
 ### Recruit Extractors
 - **recruit_functions** - Deluge function scripts
 - **recruit_modules** - Module field configurations (via HTML parsing)
+- **recruit_workflows** - Workflow rules with triggers, conditions, and actions (via HTML parsing)
 
 ### Flow Extractors
 - **flow_functions** - Deluge function scripts

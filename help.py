@@ -67,8 +67,8 @@ PRODUCTS = {
     },
     'recruit': {
         'suffix': 'recruit',
-        'dirs': ['recruit_functions', 'recruit_modules'],
-        'extract_cmd': 'recruit_functions recruit_modules',
+        'dirs': ['recruit_functions', 'recruit_modules', 'recruit_workflows'],
+        'extract_cmd': 'recruit_functions recruit_modules recruit_workflows',
         'extract_flags': '',
         'cred_domain': 'recruit.zoho.com',
     },
@@ -221,7 +221,7 @@ def show_client_table(clients):
 
     # Legend
     print(f"\n  {DIM}CRM columns: modules/blueprints/workflows/functions")
-    print(f"  Recruit: recruit_functions/recruit_modules")
+    print(f"  Recruit: recruit_functions/recruit_modules/recruit_workflows")
     print(f"  Flow: flow_functions/flow_flows")
     print(f"  Numbers = file count. {GREEN}N{RESET} = extracted. {RED}--{RESET} = missing.{RESET}")
 
@@ -318,7 +318,7 @@ def show_overview(root=None, clients=None):
   {YELLOW}python save_curl.py acme{RESET}                   {DIM}# Save CRM creds{RESET}
   {YELLOW}python save_curl.py acme-recruit{RESET}            {DIM}# Save Recruit creds (optional){RESET}
   {YELLOW}python -m src.extractors.main --client acme --extract modules workflows blueprints functions{RESET}
-  {YELLOW}python -m src.extractors.main --client acme-recruit --extract recruit_functions recruit_modules{RESET}
+  {YELLOW}python -m src.extractors.main --client acme-recruit --extract recruit_functions recruit_modules recruit_workflows{RESET}
   {YELLOW}python -m src.analyzers.main data/acme/raw output/acme Acme{RESET}
 
 {BOLD}Help topics:{RESET}
@@ -394,13 +394,15 @@ def show_extract():
     print(section("Recruit"))
     print(f"""
 {example("Save creds first (from recruit.zoho.com)", "python save_curl.py acme-recruit")}
-{note("Copy as cURL from PageLayout.do or CustomModule.do in DevTools")}
+{note("Copy as cURL from PageLayout.do, WorkFlowRule.do, or CustomModule.do in DevTools")}
 
 {example("Extract Deluge functions", "python -m src.extractors.main --client acme-recruit --extract recruit_functions")}
 
 {example("Extract module field configs", "python -m src.extractors.main --client acme-recruit --extract recruit_modules")}
 
-{example("Extract both", "python -m src.extractors.main --client acme-recruit --extract recruit_functions recruit_modules")}
+{example("Extract workflow rules", "python -m src.extractors.main --client acme-recruit --extract recruit_workflows")}
+
+{example("Extract all", "python -m src.extractors.main --client acme-recruit --extract recruit_functions recruit_modules recruit_workflows")}
 """)
 
     print(section("Flow"))
@@ -432,6 +434,7 @@ def show_extract():
   functions           CRM        acme               crm.zoho.com
   recruit_functions   Recruit    acme-recruit       recruit.zoho.com (any endpoint)
   recruit_modules     Recruit    acme-recruit       recruit.zoho.com (PageLayout.do)
+  recruit_workflows   Recruit    acme-recruit       recruit.zoho.com (WorkFlowRule.do)
   flow_functions      Flow       acme-flow          flow.zoho.com (any endpoint)
   flow_flows          Flow       acme-flow          flow.zoho.com (any endpoint)
 """)
@@ -517,7 +520,7 @@ def show_products():
   {BOLD}Product    Suffix       Credentials From          Extractors{RESET}
   {'-' * 78}
   CRM        (none)       crm.zoho.com              functions, modules, workflows, blueprints
-  Recruit    -recruit     recruit.zoho.com          recruit_functions, recruit_modules
+  Recruit    -recruit     recruit.zoho.com          recruit_functions, recruit_modules, recruit_workflows
   Flow       -flow        flow.zoho.com             flow_functions, flow_flows
 """)
 
@@ -534,7 +537,7 @@ def show_products():
 {cmd("python -m src.extractors.main --client acme --extract modules workflows blueprints functions")}
 
   {BOLD}3. Extract Recruit:{RESET}
-{cmd("python -m src.extractors.main --client acme-recruit --extract recruit_functions recruit_modules")}
+{cmd("python -m src.extractors.main --client acme-recruit --extract recruit_functions recruit_modules recruit_workflows")}
 
   {BOLD}4. Extract Flow:{RESET}
 {cmd("python -m src.extractors.main --client acme-flow --extract flow_functions flow_flows")}
@@ -583,6 +586,7 @@ def show_data():
       raw/
         recruit_functions/           {DIM}.txt Deluge functions{RESET}
         recruit_modules/             {DIM}.json module field configs{RESET}
+        recruit_workflows/           {DIM}.json workflow rules{RESET}
 
     {BOLD}blades-flow/{RESET}                     {DIM}Flow{RESET}
       raw/

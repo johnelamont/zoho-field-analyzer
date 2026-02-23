@@ -92,7 +92,7 @@ class ZohoAPIClient:
     
     def _build_curl_cmd(self, url: str, headers: Optional[Dict[str, str]] = None) -> list:
         """Build curl.exe command with all headers"""
-        cmd = ['curl.exe', '-s', url]
+        cmd = ['curl.exe', '-s', '-L', url]
 
         # Add cookie via -b flag
         cmd.extend(['-b', self.cookie])
@@ -135,7 +135,7 @@ class ZohoAPIClient:
             token = cmd[i]
             if token == 'curl.exe':
                 ps_parts.append('curl.exe')
-            elif token in ('-s', '-X'):
+            elif token in ('-s', '-L', '-X'):
                 ps_parts.append(token)
             elif token in ('-w', '-b', '-H', '-d', '--data-urlencode'):
                 # Next token is the value -- quote it with PS escaping

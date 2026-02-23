@@ -59,3 +59,10 @@ htmlcov/
 tmp/
 temp/
 *.tmp
+config/base-recruit/cookie.txt
+config/base-recruit/csrf_token.txt
+config/base-recruit/headers.json
+config/base-recruit/org_id.txt
+config/blades-recruit/cookie.txt
+config/blades-recruit/cookie.txt
+config/blades-recruit/headers.json
