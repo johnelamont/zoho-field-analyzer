@@ -257,7 +257,8 @@ def generate_field_detail(profile: FieldProfile, output_dir: Path) -> Path:
     # Write file
     fields_dir = output_dir / 'fields'
     fields_dir.mkdir(exist_ok=True)
-    filepath = fields_dir / f"{profile.module}_{profile.api_name}.md"
+    safe_api_name = profile.api_name.replace('/', '_')
+    filepath = fields_dir / f"{profile.module}_{safe_api_name}.md"
     filepath.write_text('\n'.join(lines), encoding='utf-8')
     return filepath
 

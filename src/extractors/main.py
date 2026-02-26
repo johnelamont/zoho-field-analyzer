@@ -25,6 +25,7 @@ from .modules import ModulesExtractor
 from .recruit.functions import RecruitFunctionsExtractor
 from .recruit.modules import RecruitModulesExtractor
 from .recruit.workflows import RecruitWorkflowsExtractor
+from .recruit.blueprints import RecruitBlueprintsExtractor
 from .flow.functions import FlowFunctionsExtractor
 from .flow.flows import FlowFlowsExtractor
 
@@ -40,6 +41,7 @@ EXTRACTORS = {
     'recruit_functions': RecruitFunctionsExtractor,
     'recruit_modules': RecruitModulesExtractor,
     'recruit_workflows': RecruitWorkflowsExtractor,
+    'recruit_blueprints': RecruitBlueprintsExtractor,
     'flow_functions': FlowFunctionsExtractor,
     'flow_flows': FlowFlowsExtractor,
 }
@@ -53,13 +55,15 @@ EXTRACTOR_PRODUCT = {
     'recruit_functions': 'recruit',
     'recruit_modules': 'recruit',
     'recruit_workflows': 'recruit',
+    'recruit_blueprints': 'recruit',
     'flow_functions': 'flow',
     'flow_flows': 'flow',
 }
 
 # Connection test URLs per product
+# CRM URL uses {crm_domain} placeholder — replaced at runtime with client.crm_domain
 PRODUCT_TEST_URLS = {
-    'crm': 'https://crm.zoho.com/crm/v2/settings/functions?type=org&start=1&limit=1',
+    'crm': 'https://{crm_domain}/crm/v2/settings/functions?type=org&start=1&limit=1',
     'recruit': 'https://recruit.zoho.com/recruit/v2/settings/functions?type=org&start=1&limit=1',
     'flow': 'https://flow.zoho.com/rest/flow-deluge-functions/',
 }
@@ -69,6 +73,7 @@ PRODUCT_TEST_URLS = {
 EXTRACTOR_TEST_URLS = {
     'recruit_modules': None,  # Skip test - uses HTML endpoints with different auth
     'recruit_workflows': None,  # Skip test - uses HTML endpoints with different auth
+    'recruit_blueprints': None,  # Skip test - uses HTML endpoints with different auth
 }
 
 
@@ -113,6 +118,7 @@ def create_api_client(config: Dict[str, Any]) -> ZohoAPIClient:
         org_id=creds['org_id'],
         static_token=creds.get('static_token'),
         all_headers=creds.get('all_headers'),
+        crm_domain=creds.get('crm_domain'),
         max_retries=extraction_settings.get('max_retries', 3),
         retry_delay=extraction_settings.get('retry_delay', 1.0),
     )
@@ -120,10 +126,11 @@ def create_api_client(config: Dict[str, Any]) -> ZohoAPIClient:
     return client
 
 
-def run_extraction(client_name: str, extractor_names: List[str], 
+def run_extraction(client_name: str, extractor_names: List[str],
                    config_dir: Path = None, base_data_dir: Path = None,
                    blueprint_id: str = None, blueprint_module: str = None,
-                   with_transitions: bool = False, with_field_updates: bool = False) -> Dict[str, Any]:
+                   with_transitions: bool = False, with_field_updates: bool = False,
+                   status_filter: str = None) -> Dict[str, Any]:
     """
     Run data extraction for specified extractors
     """
@@ -148,6 +155,8 @@ def run_extraction(client_name: str, extractor_names: List[str],
         logger.info(f"With transitions: Yes")
     if with_field_updates:
         logger.info(f"With field updates: Yes")
+    if status_filter:
+        logger.info(f"Status filter: {status_filter}")
     logger.info("")
     
     # Create API client
@@ -174,9 +183,11 @@ def run_extraction(client_name: str, extractor_names: List[str],
     if not skip_test and test_url is None:
         products = set(EXTRACTOR_PRODUCT.get(e, 'crm') for e in extractor_names)
         test_product = list(products)[0]  # If mixed, test the first one
-        test_url = PRODUCT_TEST_URLS.get(test_product)
+        test_url = PRODUCT_TEST_URLS.get(test_product, '').format(
+            crm_domain=client.crm_domain
+        )
 
-        logger.info("Testing credentials against %s...", test_product)
+        logger.info("Testing credentials against %s (%s)...", test_product, client.crm_domain)
         if not client.test_connection(test_url=test_url):
             logger.error("Credential test failed! Refresh with: python save_curl.py %s", client_name)
             return {'error': 'credentials_failed'}
@@ -215,6 +226,12 @@ def run_extraction(client_name: str, extractor_names: List[str],
                 extractor = extractor_class(
                     client, output_dir, client_name,
                     with_field_updates=with_field_updates
+                )
+            elif extractor_name == 'recruit_blueprints':
+                extractor = extractor_class(
+                    client, output_dir, client_name,
+                    with_transitions=with_transitions,
+                    status_filter=status_filter
                 )
             elif extractor_name in ('recruit_modules', 'recruit_workflows'):
                 org_id = config['zoho_credentials'].get('org_id')
@@ -271,6 +288,7 @@ Examples:
   # Extract Recruit data (needs Recruit credentials)
   python -m src.extractors.main --client blades-recruit --extract recruit_functions
   python -m src.extractors.main --client blades-recruit --extract recruit_modules
+  python -m src.extractors.main --client blades-recruit --extract recruit_blueprints --with-transitions
 
   # Extract Flow data (needs Flow credentials)
   python -m src.extractors.main --client blades-flow --extract flow_functions
@@ -294,6 +312,7 @@ Examples:
     parser.add_argument('--blueprint-module', help='Module for --blueprint-id')
     parser.add_argument('--with-transitions', action='store_true')
     parser.add_argument('--with-field-updates', action='store_true')
+    parser.add_argument('--status', help='Filter blueprints by status (active, inactive, draft)')
     
     args = parser.parse_args()
     
@@ -344,7 +363,8 @@ Examples:
             blueprint_id=args.blueprint_id,
             blueprint_module=args.blueprint_module,
             with_transitions=args.with_transitions,
-            with_field_updates=args.with_field_updates
+            with_field_updates=args.with_field_updates,
+            status_filter=args.status
         )
         
         print("\nExtraction Summary:")

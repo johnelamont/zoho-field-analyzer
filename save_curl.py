@@ -135,6 +135,11 @@ def main():
     print(f"{'PASS' if ok1 else 'FAIL'}: {resp1[:100]}")
     
     # Test 2: Full headers, functions endpoint (auto-detect product)
+    # Detect CRM domain variant (crm.zoho.com vs crmplus.zoho.com)
+    crm_domain = 'crm.zoho.com'
+    if url and 'crmplus.zoho.com' in url:
+        crm_domain = 'crmplus.zoho.com'
+
     if url and 'recruit.zoho.com' in url:
         test_url = 'https://recruit.zoho.com/recruit/v2/settings/functions?type=org&start=1&limit=2'
         product = 'recruit'
@@ -142,7 +147,7 @@ def main():
         test_url = 'https://flow.zoho.com/rest/flow-deluge-functions/'
         product = 'flow'
     else:
-        test_url = 'https://crm.zoho.com/crm/v2/settings/functions?type=org&start=1&limit=2'
+        test_url = f'https://{crm_domain}/crm/v2/settings/functions?type=org&start=1&limit=2'
         product = 'crm'
     print(f"TEST 2: Full headers, {product} functions endpoint...", end=' ')
     cmd2 = build_ps1_cmd(test_url, cookie, headers)
@@ -251,7 +256,13 @@ def main():
         (d / 'org_id.txt').write_text(org, encoding='utf-8')
         if static:
             (d / 'static_token.txt').write_text(static, encoding='utf-8')
-        
+
+        # Save CRM domain if non-default (e.g., crmplus.zoho.com)
+        if crm_domain != 'crm.zoho.com':
+            (d / 'crm_domain.txt').write_text(crm_domain, encoding='utf-8')
+        elif (d / 'crm_domain.txt').exists():
+            (d / 'crm_domain.txt').unlink()  # Clean up if switching back to default
+
         # Save ALL headers as JSON (so zoho_client can replay them)
         (d / 'headers.json').write_text(
             json.dumps(headers, indent=2), encoding='utf-8'
@@ -264,7 +275,9 @@ def main():
         print(f"  headers.json: {len(headers)} headers")
         if static:
             print(f"  static_token.txt: {static}")
-        
+        if crm_domain != 'crm.zoho.com':
+            print(f"  crm_domain.txt: {crm_domain}")
+
         extract_type = {'recruit': 'recruit_functions', 'flow': 'flow_functions'}.get(product, 'functions')
         print(f"\nNow run: python -m src.extractors.main --client {client} --extract {extract_type}")
 

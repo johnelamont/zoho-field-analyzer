@@ -17,16 +17,15 @@ from ..api.zoho_client import ZohoAPIClient
 
 logger = logging.getLogger(__name__)
 
-BASE_URL = 'https://crm.zoho.com/crm/v2'
-
 
 class FunctionsExtractor(BaseExtractor):
     """Extract Deluge functions from Zoho CRM"""
-    
+
     def __init__(self, client: ZohoAPIClient, output_dir: Path, client_name: str):
         super().__init__(client, output_dir, client_name)
         self.functions_dir = output_dir / 'functions'
         self.functions_dir.mkdir(exist_ok=True)
+        self.base_url = f'https://{client.crm_domain}/crm/v2'
     
     def get_extractor_name(self) -> str:
         return "functions"
@@ -47,7 +46,7 @@ class FunctionsExtractor(BaseExtractor):
         page = 1
         
         while True:
-            url = f"{BASE_URL}/settings/functions"
+            url = f"{self.base_url}/settings/functions"
             params = {
                 'type': 'org',
                 'start': start,
@@ -102,7 +101,7 @@ class FunctionsExtractor(BaseExtractor):
         
         Returns parsed JSON (not raw Response).
         """
-        url = f"{BASE_URL}/settings/functions/{function_id}"
+        url = f"{self.base_url}/settings/functions/{function_id}"
         params = {
             'category': 'standalone',
             'source': 'crm',

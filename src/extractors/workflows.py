@@ -47,7 +47,7 @@ class WorkflowsExtractor(BaseExtractor):
         logger.info("Fetching all workflows...")
         
         # Use v8 endpoint with pagination
-        url = "https://crm.zoho.com/crm/v8/settings/automation/workflow_rules"
+        url = f"https://{self.client.crm_domain}/crm/v8/settings/automation/workflow_rules"
         all_workflows = []
         page = 1
         per_page = 200
@@ -106,7 +106,7 @@ class WorkflowsExtractor(BaseExtractor):
         Returns:
             Workflow details with conditions or None
         """
-        url = f"https://crm.zoho.com/crm/v8/settings/automation/workflow_rules/{workflow_id}"
+        url = f"https://{self.client.crm_domain}/crm/v8/settings/automation/workflow_rules/{workflow_id}"
         
         try:
             response = self.client.session.get(url)
@@ -135,7 +135,7 @@ class WorkflowsExtractor(BaseExtractor):
         Returns:
             Field update details or None
         """
-        url = f"https://crm.zoho.com/crm/v8/settings/automation/field_updates/{field_update_id}"
+        url = f"https://{self.client.crm_domain}/crm/v8/settings/automation/field_updates/{field_update_id}"
         params = {
             'include_inner_details': 'module.plural_label,related_module.module_name,related_module.plural_label,related_module.singular_label,display_value,field.ui_type'
         }

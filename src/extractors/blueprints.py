@@ -63,13 +63,12 @@ class BlueprintsExtractor(BaseExtractor):
         logger.info("Fetching all blueprints...")
         
         # Use the ProcessFlow.do endpoint with showAllProcesses action
-        url = f"https://crm.zoho.com/crm/org{self.org_id}/ProcessFlow.do"
+        url = f"https://{self.client.crm_domain}/crm/org{self.org_id}/ProcessFlow.do"
         params = {
             'pageTitle': 'crm.label.process.automation',
             'allowMultiClick': 'true',
             'action': 'showAllProcesses',
             'isFromBack': 'true',
-            'module': 'All'
         }
         
         try:
@@ -117,7 +116,7 @@ class BlueprintsExtractor(BaseExtractor):
         Returns:
             Blueprint details or None
         """
-        url = f"https://crm.zoho.com/crm/org{self.org_id}/ProcessFlow.do"
+        url = f"https://{self.client.crm_domain}/crm/org{self.org_id}/ProcessFlow.do"
         params = {
             'action': 'getProcessDetails',
             'module': module,
@@ -152,7 +151,7 @@ class BlueprintsExtractor(BaseExtractor):
         Returns:
             Transition details or None
         """
-        url = f"https://crm.zoho.com/crm/org{self.org_id}/FlowTransition.do"
+        url = f"https://{self.client.crm_domain}/crm/org{self.org_id}/FlowTransition.do"
         params = {
             'Module': module,
             'action': 'getTransitionDetails',

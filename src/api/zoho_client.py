@@ -47,13 +47,15 @@ class ZohoAPIClient:
     embedded double quotes. curl.exe handles them correctly.
     """
     
-    def __init__(self, cookie: str, csrf_token: str, org_id: str, 
+    def __init__(self, cookie: str, csrf_token: str, org_id: str,
                  static_token: Optional[str] = None,
                  all_headers: Optional[Dict[str, str]] = None,
+                 crm_domain: Optional[str] = None,
                  max_retries: int = 3, retry_delay: float = 1.0):
         self.csrf_token = csrf_token.strip()
         self.org_id = org_id.strip()
         self.static_token = static_token.strip() if static_token else None
+        self.crm_domain = crm_domain or 'crm.zoho.com'
         
         # Keep cookie as-is -- embedded quotes are escaped in the .ps1 generator
         self.cookie = cookie.strip()
@@ -291,7 +293,7 @@ class ZohoAPIClient:
     
     def test_connection(self, test_url: Optional[str] = None) -> bool:
         """Quick connection test. Defaults to CRM functions endpoint."""
-        url = test_url or 'https://crm.zoho.com/crm/v2/settings/functions?type=org&start=1&limit=1'
+        url = test_url or f'https://{self.crm_domain}/crm/v2/settings/functions?type=org&start=1&limit=1'
         resp = self.get(url)
         if resp.status_code == 200:
             try:
@@ -373,7 +375,13 @@ def load_credentials(client_name: str, config_dir: Path = None) -> Dict[str, str
                 headers_file.read_text(encoding='utf-8')
             )
             logger.info(f"  headers.json: {len(creds['all_headers'])} headers")
-        
+
+        # Load CRM domain override (e.g., crmplus.zoho.com)
+        domain_file = creds_dir / 'crm_domain.txt'
+        if domain_file.exists():
+            creds['crm_domain'] = domain_file.read_text(encoding='utf-8').strip()
+            logger.info(f"  crm_domain.txt: {creds['crm_domain']}")
+
         return creds
     
     # Fall back to YAML
@@ -414,6 +422,7 @@ def create_client_from_credentials(client_name: str,
         org_id=creds['org_id'],
         static_token=creds.get('static_token'),
         all_headers=creds.get('all_headers'),
+        crm_domain=creds.get('crm_domain'),
         max_retries=max_retries,
         retry_delay=retry_delay,
     )

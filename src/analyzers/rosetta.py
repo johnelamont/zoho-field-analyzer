@@ -127,6 +127,112 @@ class RosettaStone:
                 self._by_id[module_name][entry.field_id] = entry
                 self._global_by_id[entry.field_id] = entry
     
+    def load_recruit_modules(self, recruit_modules_dir: Path):
+        """
+        Load recruit module field definitions (HTML-parsed format).
+
+        Recruit module JSON structure:
+            {
+                "fDtls": {
+                    "F21": {
+                        "copydata": {
+                            "sys_ref": "Rejection_Reason",  # api_name
+                            "label": "Reason for Rejection", # field_label
+                            "name": "REJECTION_REASON",       # column_name
+                            "id": "393862000004318005",       # field_id
+                            "etype": "picklistField",         # data_type
+                            "presence": 1,                    # visibility
+                        },
+                        "name": "REJECTION_REASON",
+                        "id": "393862000004318005",
+                    }
+                }
+            }
+
+        Filename: Products_Standard_393862000000132037.json -> module "Products"
+
+        For modules already in the Rosetta Stone (e.g., Leads from CRM),
+        only new fields (by field_id) are added. For new modules, a full
+        module entry is created.
+        """
+        added_modules = 0
+        added_fields = 0
+
+        for module_file in sorted(recruit_modules_dir.glob("*.json")):
+            try:
+                with open(module_file, encoding='utf-8') as f:
+                    data = json.load(f)
+            except Exception as e:
+                logger.debug(f"Skipping {module_file.name}: {e}")
+                continue
+
+            # Extract module name from filename: Products_Standard_*.json -> Products
+            parts = module_file.stem.split('_', 1)
+            module_name = parts[0] if parts else module_file.stem
+
+            fdtls = data.get('fDtls', {})
+            if not fdtls:
+                continue
+
+            # Ensure module lookup dicts exist
+            is_new_module = module_name not in self.modules
+            if is_new_module:
+                self._by_api_name[module_name] = {}
+                self._by_column_name[module_name] = {}
+                self._by_label[module_name] = {}
+                self._by_id[module_name] = {}
+                self.modules[module_name] = []
+                added_modules += 1
+
+            for _key, fdata in fdtls.items():
+                cd = fdata.get('copydata', {})
+                if not cd:
+                    continue
+
+                field_id = str(cd.get('id', fdata.get('id', '')))
+                api_name = cd.get('sys_ref', '')
+                column_name = cd.get('name', fdata.get('name', ''))
+                field_label = cd.get('label', '')
+                data_type = cd.get('etype', '')
+                presence = cd.get('presence', 1)
+                visible = (presence == 1)
+
+                if not field_id or not api_name:
+                    continue
+
+                # Skip if this field_id already registered (CRM takes priority)
+                if field_id in self._global_by_id:
+                    continue
+
+                entry = FieldEntry(
+                    module=module_name,
+                    field_label=field_label,
+                    api_name=api_name,
+                    column_name=column_name,
+                    field_id=field_id,
+                    data_type=data_type,
+                    visible=visible,
+                    raw=cd,
+                )
+
+                self.modules[module_name].append(entry)
+                if entry.api_name:
+                    self._by_api_name[module_name].setdefault(entry.api_name, entry)
+                if entry.column_name:
+                    self._by_column_name[module_name].setdefault(entry.column_name, entry)
+                if entry.field_label:
+                    self._by_label[module_name].setdefault(entry.field_label, entry)
+                if entry.field_id:
+                    self._by_id.setdefault(module_name, {})[entry.field_id] = entry
+                    self._global_by_id[entry.field_id] = entry
+
+                added_fields += 1
+
+        logger.info(f"Recruit modules loaded: {added_modules} new modules, "
+                     f"{added_fields} fields added "
+                     f"(total: {len(self.modules)} modules, "
+                     f"{sum(len(v) for v in self.modules.values())} fields)")
+
     def _build_aliases(self):
         """Build module name aliases (Zoho internal names -> API names)."""
         # Common Zoho internal-to-API mappings

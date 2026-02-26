@@ -69,36 +69,63 @@ class RecruitModulesExtractor(BaseExtractor):
 
     def parse_module_list_html(self, html: str) -> List[Dict[str, str]]:
         """
-        Parse the module list HTML and extract modules that have
-        data-params containing a "module" key.
+        Parse the module list HTML and extract ALL modules.
 
-        Handles multiple formats:
-          - HTML-encoded: data-params="{&#34;module&#34;:&#34;Potentials&#34;,...}"
-          - Double-quoted JSON: data-params='{"module":"Potentials",...}'
+        Two-pass approach:
+          Pass 1: Parse <lyte-tr> row attributes to get every module.
+                  Each row has id="tr_{APIName}", pLbl="{DisplayLabel}",
+                  and tabId="{tabId}" — regardless of layout support.
+          Pass 2: Parse data-params to identify which modules are
+                  layout-enabled (have customizable fields/layouts).
 
         Returns:
-            List of dicts with 'module' and 'displayLabel' keys
+            List of dicts with 'module', 'displayLabel', 'tabId',
+            and 'hasLayouts' keys, preserving UI display order.
         """
-        modules = {}
+        # Pass 1: Get ALL modules from <lyte-tr> rows (preserves UI order)
+        # Pattern: id="tr_{APIName}" ... pLbl="{DisplayLabel}" ... tabId="{tabId}"
+        row_pattern = re.compile(
+            r'id="tr_(\w+)"[^>]*?'
+            r'pLbl="([^"]+)"[^>]*?'
+            r'tabId="([^"]+)"'
+        )
+        modules = {}  # keyed by API name to dedupe
+        module_order = []  # preserve UI order
+        for match in row_pattern.finditer(html):
+            api_name = match.group(1).strip()
+            display_label = match.group(2).strip()
+            tab_id = match.group(3).strip()
+            if api_name not in modules:
+                modules[api_name] = {
+                    "module": api_name,
+                    "displayLabel": display_label,
+                    "tabId": tab_id,
+                    "hasLayouts": False  # default, updated in pass 2
+                }
+                module_order.append(api_name)
 
-        # Capture both quote styles, allows whitespace around '='
+        # Pass 2: Mark layout-enabled modules via data-params
         all_params = re.findall(r'data-params\s*=\s*"([^"]+)"', html)
         all_params += re.findall(r"data-params\s*=\s*'([^']+)'", html)
 
+        layout_enabled = set()
         for raw in all_params:
             decoded = unescape(raw.strip())
             try:
                 params = json.loads(decoded)
                 if "module" in params:
-                    mod = params["module"].strip()
-                    label = params.get("displayLabel", mod).strip()
-                    if mod not in modules:
-                        modules[mod] = label
+                    layout_enabled.add(params["module"].strip())
             except (json.JSONDecodeError, KeyError, TypeError):
                 continue
 
-        result = [{"module": mod, "displayLabel": label} for mod, label in modules.items()]
-        logger.info(f"  Parsed {len(result)} layout-enabled modules from HTML")
+        for api_name in layout_enabled:
+            if api_name in modules:
+                modules[api_name]["hasLayouts"] = True
+
+        result = [modules[api_name] for api_name in module_order]
+
+        layout_count = sum(1 for m in result if m["hasLayouts"])
+        logger.info(f"  Parsed {len(result)} total modules ({layout_count} layout-enabled) from HTML")
         return result
 
     def get_all_modules(self) -> List[Dict[str, str]]:
@@ -294,8 +321,26 @@ class RecruitModulesExtractor(BaseExtractor):
         for i, module_info in enumerate(modules, 1):
             module = module_info['module']
             display_label = module_info['displayLabel']
+            has_layouts = module_info.get('hasLayouts', True)
+            tab_id_from_list = module_info.get('tabId')
 
-            logger.info(f"[{i}/{len(modules)}] Processing module: {module} ({display_label})")
+            logger.info(f"[{i}/{len(modules)}] Processing module: {module} ({display_label})"
+                        f"{'' if has_layouts else ' [system module - no layouts]'}")
+
+            # Non-layout modules (system modules like Analytics, Documents, etc.)
+            # Still include in index for complete Rosetta Stone mapping
+            if not has_layouts:
+                all_modules_data.append({
+                    'module': module,
+                    'displayLabel': display_label,
+                    'tabId': tab_id_from_list,
+                    'hasLayouts': False,
+                    'layoutCount': 0,
+                    'layouts': []
+                })
+                self.stats['successful'] += 1
+                logger.info(f"  [OK] System module indexed (no layout extraction needed)")
+                continue
 
             try:
                 # Get layouts for this module
@@ -318,8 +363,8 @@ class RecruitModulesExtractor(BaseExtractor):
                     field_details = self.get_layout_field_details(tab_id, layout_id)
 
                     if field_details:
-                        # Save individual layout file
-                        filename = f"{self.sanitize_filename(module)}_{self.sanitize_filename(layout_name)}_{layout_id}.json"
+                        # Save individual layout file (use display label for recognizable filenames)
+                        filename = f"{self.sanitize_filename(display_label)}_{self.sanitize_filename(layout_name)}_{layout_id}.json"
                         self.save_json(field_details, f"recruit_modules/{filename}")
 
                         module_layouts.append({
@@ -341,6 +386,8 @@ class RecruitModulesExtractor(BaseExtractor):
                 all_modules_data.append({
                     'module': module,
                     'displayLabel': display_label,
+                    'tabId': tab_id_from_list,
+                    'hasLayouts': True,
                     'layoutCount': len(module_layouts),
                     'layouts': module_layouts
                 })

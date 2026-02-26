@@ -616,15 +616,18 @@ def print_summary(results: List[Dict]):
 
 def main():
     if len(sys.argv) < 2 or sys.argv[1] in ('-h', '--help'):
-        print("Usage: python webhook_xref.py <client> [--clean]")
+        print("Usage: python webhook_xref.py <client> [--clean] [--external]")
         print()
         print("Options:")
-        print("  --clean    Omit technical columns (Zapikey, FilePath)")
-        print("             Produces a cleaner CSV suitable for client delivery.")
+        print("  --clean      Omit technical columns (Zapikey, FilePath)")
+        print("               Produces a cleaner CSV suitable for client delivery.")
+        print("  --external   List webhook-triggered flows that have NO internal callers.")
+        print("               These are likely triggered externally (websites, Gravity Forms, etc.).")
         print()
         print("Examples:")
         print("  python webhook_xref.py blades")
         print("  python webhook_xref.py blades --clean")
+        print("  python webhook_xref.py blades --external")
         print("  python webhook_xref.py mrtarget")
         print()
         print("Scans all raw extraction data for Flow webhook URLs and")
@@ -633,33 +636,119 @@ def main():
 
     client = sys.argv[1]
     clean = '--clean' in sys.argv
+    external = '--external' in sys.argv
 
-    # Build cross-reference
-    results = build_xref(client)
+    if external:
+        run_external(client)
+    else:
+        # Build cross-reference
+        results = build_xref(client)
 
-    # Deduplicate
-    results = deduplicate_results(results)
+        # Deduplicate
+        results = deduplicate_results(results)
 
-    # Write output
+        # Write output
+        root = find_project_root()
+        output_dir = root / 'output' / client
+        suffix = '_clean' if clean else ''
+        output_path = output_dir / f'{client}_webhook_xref{suffix}.csv'
+
+        write_csv(results, output_path, clean=clean)
+
+        print(f"\n  Output: {output_path}")
+        if clean:
+            print(f"  Mode:   clean (technical columns omitted)")
+        print_summary(results)
+
+        if results:
+            unresolved = sum(1 for r in results if r['flow_name'] == 'Unknown')
+            if unresolved:
+                unresolved_keys = set(r['zapikey'] for r in results if r['flow_name'] == 'Unknown')
+                print(f"\n  NOTE: {len(unresolved_keys)} webhook(s) could not be matched to a Flow name.")
+                print(f"  These may be disabled/deleted flows, or flows in a different Zoho account.")
+                print(f"  Check the Zoho Flow console to manually identify them.")
+
+
+def run_external(client: str):
+    """
+    Find webhook-triggered flows that are NOT called from any internal source.
+    These are likely triggered externally (websites, Gravity Forms, Zapier, etc.).
+    """
     root = find_project_root()
+    dirs = get_data_dirs(root, client)
+
+    if 'flow' not in dirs:
+        print(f"ERROR: No Flow data found for client '{client}'")
+        print(f"  Expected: data/{client}-flow/raw/flows/")
+        sys.exit(1)
+
+    print(f"Finding externally-triggered flows for client: {client}")
+    print(f"  Project root: {root}")
+    print()
+
+    # Get ALL webhook-triggered flows from flow JSON
+    flow_lookup = build_flow_name_lookup(dirs['flow'])
+    if not flow_lookup:
+        print("  No webhook-triggered flows found in flows/ directory.")
+        return
+
+    print(f"  Webhook-triggered flows found: {len(flow_lookup)}")
+
+    # Build the normal xref to find which zapikeys ARE referenced internally
+    results = build_xref(client)
+    referenced_keys = set(r['zapikey'] for r in results)
+
+    # Find flows whose zapikey is NOT in any internal source
+    external_flows = []
+    for zapikey, info in sorted(flow_lookup.items(), key=lambda x: x[1]['name']):
+        if zapikey not in referenced_keys:
+            external_flows.append({
+                'flow_name': info['name'],
+                'status': info['status'],
+                'zapikey': zapikey,
+            })
+
+    # Also build a quick lookup of webhook URLs from the flow JSONs
+    flows_dir = dirs['flow'] / 'flows'
+    zapikey_to_url = {}
+    if flows_dir.exists():
+        for filepath in flows_dir.glob('*.json'):
+            try:
+                data = json.loads(filepath.read_text(encoding='utf-8', errors='replace'))
+            except (json.JSONDecodeError, OSError):
+                continue
+            working = data.get('details', {}).get('workflowConfig', {}).get('working', {})
+            for module in working.get('modules', []):
+                trigger_config = module.get('value', {}).get('trigger_config', {})
+                url = trigger_config.get('webhookUrl', '')
+                if url:
+                    zk = extract_zapikey(url)
+                    if zk:
+                        zapikey_to_url[zk] = url
+
+    # Write CSV
     output_dir = root / 'output' / client
-    suffix = '_clean' if clean else ''
-    output_path = output_dir / f'{client}_webhook_xref{suffix}.csv'
+    output_path = output_dir / f'{client}_webhook_external.csv'
+    output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    write_csv(results, output_path, clean=clean)
+    with open(output_path, 'w', newline='', encoding='utf-8') as f:
+        writer = csv.writer(f)
+        writer.writerow(['FlowName', 'Status', 'Webhook'])
+        for flow in external_flows:
+            url = zapikey_to_url.get(flow['zapikey'], '')
+            writer.writerow([flow['flow_name'], flow['status'], url])
 
+    # Summary
+    print(f"\n  Externally-triggered flows: {len(external_flows)}/{len(flow_lookup)}")
+    print(f"  Internally-referenced:      {len(flow_lookup) - len(external_flows)}/{len(flow_lookup)}")
     print(f"\n  Output: {output_path}")
-    if clean:
-        print(f"  Mode:   clean (technical columns omitted)")
-    print_summary(results)
 
-    if results:
-        unresolved = sum(1 for r in results if r['flow_name'] == 'Unknown')
-        if unresolved:
-            unresolved_keys = set(r['zapikey'] for r in results if r['flow_name'] == 'Unknown')
-            print(f"\n  NOTE: {len(unresolved_keys)} webhook(s) could not be matched to a Flow name.")
-            print(f"  These may be disabled/deleted flows, or flows in a different Zoho account.")
-            print(f"  Check the Zoho Flow console to manually identify them.")
+    if external_flows:
+        print(f"\n  External flows:")
+        for flow in external_flows:
+            print(f"    {flow['status']:3s}  {flow['flow_name']}")
+    else:
+        print(f"\n  All webhook-triggered flows have internal callers.")
 
 
 if __name__ == '__main__':

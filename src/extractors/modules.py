@@ -33,7 +33,7 @@ class ModulesExtractor(BaseExtractor):
         logger.info("Fetching all modules...")
         
         # Use v6 endpoint with proper parameters
-        url = "https://crm.zoho.com/crm/v6/settings/modules"
+        url = f"https://{self.client.crm_domain}/crm/v6/settings/modules"
         params = {
             'include': 'team_spaces',
             'status': 'user_hidden,system_hidden,scheduled_for_deletion,visible'
@@ -67,7 +67,7 @@ class ModulesExtractor(BaseExtractor):
             Field definitions response
         """
         # Use v2.2 endpoint with full parameters
-        url = "https://crm.zoho.com/crm/v2.2/settings/fields"
+        url = f"https://{self.client.crm_domain}/crm/v2.2/settings/fields"
         params = {
             'module': module_api_name,
             'type': 'all',

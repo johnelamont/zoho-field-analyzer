@@ -50,7 +50,7 @@ EXTRACTOR_PRODUCT = {
 
 # Connection test URLs per product
 PRODUCT_TEST_URLS = {
-    'crm': 'https://crm.zoho.com/crm/v2/settings/functions?type=org&start=1&limit=1',
+    'crm': 'https://{crm_domain}/crm/v2/settings/functions?type=org&start=1&limit=1',
     'recruit': 'https://recruit.zoho.com/recruit/v2/settings/functions?type=org&start=1&limit=1',
     'flow': 'https://flow.zoho.com/rest/flow-deluge-functions/',
 }
@@ -97,6 +97,7 @@ def create_api_client(config: Dict[str, Any]) -> ZohoAPIClient:
         org_id=creds['org_id'],
         static_token=creds.get('static_token'),
         all_headers=creds.get('all_headers'),
+        crm_domain=creds.get('crm_domain'),
         max_retries=extraction_settings.get('max_retries', 3),
         retry_delay=extraction_settings.get('retry_delay', 1.0),
     )
@@ -142,7 +143,9 @@ def run_extraction(client_name: str, extractor_names: List[str],
     products = set(EXTRACTOR_PRODUCT.get(e, 'crm') for e in extractor_names)
     test_product = list(products)[0]  # If mixed, test the first one
     test_url = PRODUCT_TEST_URLS.get(test_product)
-    
+    if test_url:
+        test_url = test_url.format(crm_domain=client.crm_domain)
+
     logger.info("Testing credentials against %s...", test_product)
     if not client.test_connection(test_url=test_url):
         logger.error("Credential test failed! Refresh with: python save_curl.py %s", client_name)
