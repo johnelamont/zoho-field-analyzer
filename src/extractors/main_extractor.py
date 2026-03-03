@@ -24,6 +24,7 @@ from .blueprints import BlueprintsExtractor
 from .modules import ModulesExtractor
 from .recruit.functions import RecruitFunctionsExtractor
 from .flow.functions import FlowFunctionsExtractor
+from .analytics.workspaces import AnalyticsWorkspacesExtractor
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +37,7 @@ EXTRACTORS = {
     'modules': ModulesExtractor,
     'recruit_functions': RecruitFunctionsExtractor,
     'flow_functions': FlowFunctionsExtractor,
+    'analytics_workspaces': AnalyticsWorkspacesExtractor,
 }
 
 # Which Zoho product each extractor targets (for connection testing)
@@ -46,6 +48,7 @@ EXTRACTOR_PRODUCT = {
     'modules': 'crm',
     'recruit_functions': 'recruit',
     'flow_functions': 'flow',
+    'analytics_workspaces': 'analytics',
 }
 
 # Connection test URLs per product
@@ -53,6 +56,7 @@ PRODUCT_TEST_URLS = {
     'crm': 'https://{crm_domain}/crm/v2/settings/functions?type=org&start=1&limit=1',
     'recruit': 'https://recruit.zoho.com/recruit/v2/settings/functions?type=org&start=1&limit=1',
     'flow': 'https://flow.zoho.com/rest/flow-deluge-functions/',
+    'analytics': 'https://analytics.zoho.com/reportsapi/HOMEPAGEINFO',
 }
 
 

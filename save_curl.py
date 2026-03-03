@@ -140,7 +140,10 @@ def main():
     if url and 'crmplus.zoho.com' in url:
         crm_domain = 'crmplus.zoho.com'
 
-    if url and 'recruit.zoho.com' in url:
+    if url and 'analytics.zoho.com' in url:
+        test_url = 'https://analytics.zoho.com/reportsapi/HOMEPAGEINFO'
+        product = 'analytics'
+    elif url and 'recruit.zoho.com' in url:
         test_url = 'https://recruit.zoho.com/recruit/v2/settings/functions?type=org&start=1&limit=2'
         product = 'recruit'
     elif url and 'flow.zoho.com' in url:
@@ -154,8 +157,11 @@ def main():
     resp2 = run_ps1(cmd2)
     try:
         j2 = json.loads(resp2)
-        # Flow uses 'user_functions', CRM/Recruit use 'functions'
-        if product == 'flow':
+        # Each product has a different success indicator
+        if product == 'analytics':
+            ok2 = j2.get('status') == 'success'
+            count = len(j2.get('data', {}).get('DBLIST', {}).get('values', []))
+        elif product == 'flow':
             ok2 = 'user_functions' in j2
             count = len(j2.get('user_functions', []))
         else:
@@ -163,14 +169,18 @@ def main():
             count = len(j2.get('functions', []))
         print(f"{'PASS' if ok2 else 'FAIL'}: {resp2[:100]}")
         if ok2:
-            print(f"  Got {count} functions")
+            label = 'workspaces' if product == 'analytics' else 'functions'
+            print(f"  Got {count} {label}")
     except:
         ok2 = False
         print(f"FAIL: {resp2[:100]}")
     
     # Test 3: Minimal headers (just auth), functions endpoint
     minimal_headers = {}
-    if product == 'flow':
+    if product == 'analytics':
+        # Analytics may only need cookies; try minimal auth headers
+        minimal_keys = ('x-zcsrf-token', 'x-requested-with')
+    elif product == 'flow':
         # Flow uses scope header instead of x-crm-org/x-zcsrf-token
         minimal_keys = ('scope', 'x-requested-with')
     elif product == 'recruit':
@@ -187,7 +197,9 @@ def main():
     resp3 = run_ps1(cmd3)
     try:
         j3 = json.loads(resp3)
-        if product == 'flow':
+        if product == 'analytics':
+            ok3 = j3.get('status') == 'success'
+        elif product == 'flow':
             ok3 = 'user_functions' in j3
         else:
             ok3 = 'functions' in j3
@@ -278,7 +290,7 @@ def main():
         if crm_domain != 'crm.zoho.com':
             print(f"  crm_domain.txt: {crm_domain}")
 
-        extract_type = {'recruit': 'recruit_functions', 'flow': 'flow_functions'}.get(product, 'functions')
+        extract_type = {'recruit': 'recruit_functions', 'flow': 'flow_functions', 'analytics': 'analytics_workspaces'}.get(product, 'functions')
         print(f"\nNow run: python -m src.extractors.main --client {client} --extract {extract_type}")
 
 

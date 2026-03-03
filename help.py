@@ -19,13 +19,19 @@ what's available for each client and what commands to run next.
   Targeted help (4 dimensions: Client, Action, App, Type):
     python help.py <client> <action> [app] [type...]
 
+    Not all actions use all dimensions:
+      save_curl  = Client + App only        (creds cover the whole app)
+      extract    = Client + App + Type      (pick which metadata to pull)
+      analyze    = Client + App only        (runs full pipeline)
+      setup      = Client + App only        (same as save_curl)
+      status     = Client only              (shows everything)
+
   Examples:
-    python help.py blades extract recruit modules
-    python help.py blades extract recruit --all
-    python help.py blades save_curl flow
-    python help.py lamont analyze crm
+    python help.py blades save_curl recruit           # creds for all of Recruit
+    python help.py blades extract recruit modules     # just Recruit modules
+    python help.py blades extract recruit --all       # all Recruit metadata
+    python help.py lamont analyze crm                 # run CRM analysis
     python help.py blades extract crm functions workflows
-    python help.py blades setup recruit
     python help.py blades status
 
   Shorthand (app defaults to crm):
@@ -98,6 +104,13 @@ PRODUCTS = {
         'extract_flags': '',
         'cred_domain': 'flow.zoho.com',
     },
+    'analytics': {
+        'suffix': 'analytics',
+        'dirs': ['analytics_workspaces'],
+        'extract_cmd': 'analytics_workspaces',
+        'extract_flags': '',
+        'cred_domain': 'analytics.zoho.com',
+    },
 }
 
 # Canonical metadata types per product
@@ -118,6 +131,9 @@ EXTRACTOR_MAP = {
     'flow': {
         'functions': 'flow_functions',
         'flows': 'flow_flows',
+    },
+    'analytics': {
+        'workspaces': 'analytics_workspaces',
     },
 }
 
@@ -375,11 +391,17 @@ def show_overview(root=None, clients=None):
     Client = blades, lamont, etc.         (who)
     Action = save_curl, extract, analyze  (what)
     App    = crm (default), recruit, flow (where)
-    Type   = modules, workflows, etc.     (which data){RESET}
+    Type   = modules, workflows, etc.     (which data)
+
+  Not every action uses every dimension:
+    save_curl  Client + App               creds cover the whole app
+    extract    Client + App + Type        pick which metadata to pull
+    analyze    Client + App               runs full analysis pipeline
+    status     Client                     shows everything for a client{RESET}
 
 {BOLD}Examples:{RESET}
 
-  {YELLOW}python help.py blades save_curl recruit{RESET}           {DIM}# Save Recruit creds{RESET}
+  {YELLOW}python help.py blades save_curl recruit{RESET}           {DIM}# creds for all of Recruit{RESET}
   {YELLOW}python help.py blades extract recruit modules{RESET}     {DIM}# Extract Recruit modules{RESET}
   {YELLOW}python help.py blades extract recruit --all{RESET}       {DIM}# Extract all Recruit data{RESET}
   {YELLOW}python help.py blades extract crm functions{RESET}       {DIM}# Extract CRM functions{RESET}
@@ -427,16 +449,16 @@ def show_setup():
 
     print(section("Step 2: Save credentials"))
     print(f"""
-  {BOLD}Commands:{RESET}
+  {BOLD}One set of credentials per app{RESET} — covers all metadata types in that app.
 
 {example("CRM credentials", "python help.py acme save_curl crm")}
 {example("Recruit credentials", "python help.py acme save_curl recruit")}
 {example("Flow credentials", "python help.py acme save_curl flow")}
 
   {DIM}These generate:{RESET}
-    python save_curl.py acme              {DIM}# CRM{RESET}
-    python save_curl.py acme-recruit      {DIM}# Recruit{RESET}
-    python save_curl.py acme-flow         {DIM}# Flow{RESET}
+    python save_curl.py acme              {DIM}# CRM -> modules, workflows, blueprints, functions{RESET}
+    python save_curl.py acme-recruit      {DIM}# Recruit -> modules, workflows, blueprints, functions{RESET}
+    python save_curl.py acme-flow         {DIM}# Flow -> functions, flows{RESET}
 
   Credentials saved to: config/<client_key>.yaml
 """)
@@ -484,6 +506,13 @@ def show_extract():
 {example("Just functions", "python help.py acme extract flow functions")}
 """)
 
+    print(section("Analytics"))
+    print(f"""
+{example("Save creds first", "python help.py acme save_curl analytics")}
+
+{example("Extract workspaces", "python help.py acme extract analytics workspaces")}
+""")
+
     print(section("Blueprint options"))
     print(f"""
   {DIM}Add --with-transitions to any blueprint extraction:{RESET}
@@ -501,6 +530,7 @@ def show_extract():
   recruit    modules, workflows, blueprints,    recruit.zoho.com
              functions
   flow       functions, flows                   flow.zoho.com
+  analytics  workspaces                         analytics.zoho.com
 """)
 
 
@@ -602,6 +632,7 @@ def show_products():
   CRM        (none)       crm.zoho.com              modules, workflows, blueprints, functions
   Recruit    -recruit     recruit.zoho.com          modules, workflows, blueprints, functions
   Flow       -flow        flow.zoho.com             functions, flows
+  Analytics  -analytics   analytics.zoho.com        workspaces
 """)
 
     print(section("Complete workflow for a new client"))
@@ -612,6 +643,7 @@ def show_products():
 {cmd("python help.py acme save_curl crm")}
 {cmd("python help.py acme save_curl recruit")}
 {cmd("python help.py acme save_curl flow")}
+{cmd("python help.py acme save_curl analytics")}
 
   {BOLD}2. Extract CRM:{RESET}
 {cmd("python help.py acme extract crm --all")}
@@ -622,7 +654,10 @@ def show_products():
   {BOLD}4. Extract Flow:{RESET}
 {cmd("python help.py acme extract flow --all")}
 
-  {BOLD}5. Analyze (discovers everything automatically):{RESET}
+  {BOLD}5. Extract Analytics:{RESET}
+{cmd("python help.py acme extract analytics --all")}
+
+  {BOLD}6. Analyze (discovers everything automatically):{RESET}
 {cmd("python help.py acme analyze crm")}
 
   {DIM}Produces two reports:{RESET}
@@ -726,8 +761,11 @@ def do_save_curl(base, app, root):
     """Show save_curl command for a client + app."""
     ck = client_key(base, app)
     domain = PRODUCTS[app]['cred_domain']
+    pmap = EXTRACTOR_MAP.get(app, {})
+    covers = ', '.join(pmap.keys())
 
     print(f"\n  {BOLD}Save credentials: {base} / {app.upper()}{RESET}")
+    print(f"  {DIM}Covers all {app.upper()} types: {covers}{RESET}")
 
     config_path = root / 'config' / f'{ck}.yaml'
     config_ok = config_path.exists()
@@ -1011,6 +1049,12 @@ if __name__ == '__main__':
         app = targeted['app']
         types = targeted['types']
         extra = targeted['extra_flags']
+
+        # Warn if types were given to an action that doesn't use them
+        if action in ('save_curl', 'setup', 'analyze', 'status') and types:
+            type_str = ', '.join(types)
+            print(f"  {DIM}(Note: '{action}' operates on the whole app — "
+                  f"ignoring type(s): {type_str}){RESET}")
 
         if action in ('save_curl', 'setup'):
             do_save_curl(base, app, root)

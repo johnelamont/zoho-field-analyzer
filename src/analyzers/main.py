@@ -206,7 +206,7 @@ def run_analysis(raw_dir: Path, output_dir: Path, client_name: str = "Client"):
     # Save unresolved fields log
     if bp_analyzer._unresolved:
         unresolved_path = output_dir / 'unresolved_blueprint_fields.json'
-        with open(unresolved_path, 'w') as f:
+        with open(unresolved_path, 'w', encoding='utf-8') as f:
             json.dump(bp_analyzer._unresolved, f, indent=2)
         logger.info(f"Saved {len(bp_analyzer._unresolved)} unresolved blueprint fields")
 
@@ -287,7 +287,7 @@ def run_analysis(raw_dir: Path, output_dir: Path, client_name: str = "Client"):
     # Save summary and finish
     # =====================================================
     summary_path = output_dir / 'analysis_summary.json'
-    with open(summary_path, 'w') as f:
+    with open(summary_path, 'w', encoding='utf-8') as f:
         json.dump(summary, f, indent=2)
 
     elapsed = summary['elapsed_seconds']
@@ -472,7 +472,7 @@ def run_recruit_analysis(recruit_raw_dir: Path, output_dir: Path,
     # Save summary and finish
     # =====================================================
     summary_path = output_dir / 'analysis_summary.json'
-    with open(summary_path, 'w') as f:
+    with open(summary_path, 'w', encoding='utf-8') as f:
         json.dump(summary, f, indent=2)
 
     elapsed = summary['elapsed_seconds']

@@ -28,6 +28,7 @@ from .recruit.workflows import RecruitWorkflowsExtractor
 from .recruit.blueprints import RecruitBlueprintsExtractor
 from .flow.functions import FlowFunctionsExtractor
 from .flow.flows import FlowFlowsExtractor
+from .analytics.workspaces import AnalyticsWorkspacesExtractor
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +45,7 @@ EXTRACTORS = {
     'recruit_blueprints': RecruitBlueprintsExtractor,
     'flow_functions': FlowFunctionsExtractor,
     'flow_flows': FlowFlowsExtractor,
+    'analytics_workspaces': AnalyticsWorkspacesExtractor,
 }
 
 # Which Zoho product each extractor targets (for connection testing)
@@ -58,6 +60,7 @@ EXTRACTOR_PRODUCT = {
     'recruit_blueprints': 'recruit',
     'flow_functions': 'flow',
     'flow_flows': 'flow',
+    'analytics_workspaces': 'analytics',
 }
 
 # Connection test URLs per product
@@ -66,6 +69,7 @@ PRODUCT_TEST_URLS = {
     'crm': 'https://{crm_domain}/crm/v2/settings/functions?type=org&start=1&limit=1',
     'recruit': 'https://recruit.zoho.com/recruit/v2/settings/functions?type=org&start=1&limit=1',
     'flow': 'https://flow.zoho.com/rest/flow-deluge-functions/',
+    'analytics': 'https://analytics.zoho.com/reportsapi/HOMEPAGEINFO',
 }
 
 # Extractor-specific test URLs (override product defaults)
@@ -242,6 +246,12 @@ def run_extraction(client_name: str, extractor_names: List[str],
                     rate_limit_config=rate_limit_config
                 )
             elif extractor_name == 'flow_flows':
+                rate_limit_config = config.get('rate_limiting', {})
+                extractor = extractor_class(
+                    client, output_dir, client_name,
+                    rate_limit_config=rate_limit_config
+                )
+            elif extractor_name == 'analytics_workspaces':
                 rate_limit_config = config.get('rate_limiting', {})
                 extractor = extractor_class(
                     client, output_dir, client_name,

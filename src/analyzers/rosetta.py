@@ -73,7 +73,7 @@ class RosettaStone:
             if module_file.name in ('all_modules.json',):
                 continue
             
-            with open(module_file) as f:
+            with open(module_file, encoding='utf-8') as f:
                 data = json.load(f)
             
             metadata = data.get('metadata', {})

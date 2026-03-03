@@ -39,9 +39,9 @@ class WorkflowAnalyzer:
                 continue
             
             try:
-                with open(wf_file) as f:
+                with open(wf_file, encoding='utf-8') as f:
                     wf_data = json.load(f)
-                
+
                 self._analyze_workflow(wf_data, wf_file)
                 self.stats['workflows_processed'] += 1
                 
@@ -189,9 +189,9 @@ class WorkflowAnalyzer:
                 continue
             
             try:
-                with open(wf_file) as f:
+                with open(wf_file, encoding='utf-8') as f:
                     wf_data = json.load(f)
-                
+
                 wf_name = wf_data.get('name', '')
                 module = wf_data.get('module', {}).get('api_name', '')
                 

@@ -62,7 +62,7 @@ class BlueprintAnalyzer:
             if bp_file.name == 'blueprints_index.json':
                 continue
             try:
-                with open(bp_file) as f:
+                with open(bp_file, encoding='utf-8') as f:
                     bp_data = json.load(f)
                 
                 # Structure: {metadata: {Name, Id}, details: {...}}
@@ -93,7 +93,7 @@ class BlueprintAnalyzer:
         # Process each transition file
         for trans_file in sorted(transitions_dir.glob("*.json")):
             try:
-                with open(trans_file) as f:
+                with open(trans_file, encoding='utf-8') as f:
                     trans_data = json.load(f)
                 
                 # Parse filename: {blueprint_id}_{transition_name}_{transition_id}.json
@@ -321,7 +321,7 @@ class BlueprintAnalyzer:
         
         for trans_file in sorted(transitions_dir.glob("*.json")):
             try:
-                with open(trans_file) as f:
+                with open(trans_file, encoding='utf-8') as f:
                     trans = json.load(f)
                 
                 actions = trans.get('Actions', {})
