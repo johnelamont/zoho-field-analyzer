@@ -191,7 +191,14 @@ def run_extraction(client_name: str, extractor_names: List[str],
             crm_domain=client.crm_domain
         )
 
-        logger.info("Testing credentials against %s (%s)...", test_product, client.crm_domain)
+        product_domains = {
+            'crm': client.crm_domain,
+            'recruit': 'recruit.zoho.com',
+            'flow': 'flow.zoho.com',
+            'analytics': 'analytics.zoho.com',
+        }
+        display_domain = product_domains.get(test_product, client.crm_domain)
+        logger.info("Testing credentials against %s (%s)...", test_product, display_domain)
         if not client.test_connection(test_url=test_url):
             logger.error("Credential test failed! Refresh with: python save_curl.py %s", client_name)
             return {'error': 'credentials_failed'}

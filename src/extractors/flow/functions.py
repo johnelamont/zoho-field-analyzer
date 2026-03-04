@@ -61,6 +61,15 @@ class FlowFunctionsExtractor(BaseExtractor):
                     logger.error(f"  Response: {response.text[:500]}")
                 return []
 
+            # Check for empty or HTML response even on 200
+            if not response.text or not response.text.strip():
+                logger.error("  Empty response body (credentials may be expired)")
+                return []
+            if '<html' in response.text[:200].lower():
+                logger.error("  Got HTML response on 200 -- credentials likely expired")
+                logger.error(f"  Response preview: {response.text[:300]}")
+                return []
+
             data = response.json()
             functions = data.get('user_functions', [])
 

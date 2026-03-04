@@ -29,6 +29,7 @@ logger = logging.getLogger(__name__)
 
 LIST_URL = 'https://flow.zoho.com/rest/flows/'
 DETAIL_URL = 'https://flow.zoho.com/users/workflows'
+CONNECTIONS_URL = 'https://flow.zoho.com/rest/connections/'
 
 
 class FlowFlowsExtractor(BaseExtractor):
@@ -146,6 +147,34 @@ class FlowFlowsExtractor(BaseExtractor):
             logger.error(traceback.format_exc())
             return None
 
+    def get_connections(self) -> Optional[List[Dict[str, Any]]]:
+        """
+        Get list of all Flow connections (connectors).
+
+        Endpoint: GET /rest/connections/
+        Returns: JSON list of connections
+        """
+        logger.info("Fetching Flow connections...")
+
+        try:
+            response = self.client.session.get(CONNECTIONS_URL)
+
+            if response.status_code != 200:
+                logger.error(f"  Error fetching connections: {response.status_code}")
+                if response.text and '<html' in response.text[:200].lower():
+                    logger.error("  Got HTML response -- credentials likely expired")
+                else:
+                    logger.error(f"  Response: {response.text[:500]}")
+                return None
+
+            data = response.json()
+            logger.info(f"Fetched connections successfully")
+            return data
+
+        except Exception as e:
+            logger.error(f"  Exception fetching connections: {e}")
+            return None
+
     def extract_single_flow(self, flow_id: str) -> Dict[str, Any]:
         """
         Extract a single specific flow
@@ -212,6 +241,11 @@ class FlowFlowsExtractor(BaseExtractor):
 
         if not flows:
             logger.warning("No flows found!")
+            # Still extract connections even if no flows
+            connections = self.get_connections()
+            if connections is not None:
+                self.save_json(connections, 'connections.json')
+                logger.info("Saved connections.json")
             return {
                 'status': 'no_data',
                 'stats': self.stats
@@ -315,6 +349,12 @@ class FlowFlowsExtractor(BaseExtractor):
             elif i < len(flows):
                 logger.info(f"  Waiting {self.base_delay:.1f}s before next request...")
                 time.sleep(self.base_delay)
+
+        # Extract connections list
+        connections = self.get_connections()
+        if connections is not None:
+            self.save_json(connections, 'connections.json')
+            logger.info("Saved connections.json")
 
         # Save master index
         self.save_json(all_flows_data, 'flows_index.json')
