@@ -66,6 +66,19 @@ class WorkflowAnalyzer:
         
         source_label = f"Workflow: {wf_name}"
         
+        # Parse execute_when trigger criteria
+        # Fields tested here (e.g. Email_Opt_Out = true) are the workflow trigger
+        # and were previously never analyzed.
+        execute_when = wf.get('execute_when', {})
+        ew_criteria = execute_when.get('details', {}).get('criteria')
+        if ew_criteria:
+            self._extract_criteria_reads(
+                ew_criteria,
+                module,
+                f"{source_label} (trigger)",
+                wf_id
+            )
+ 
         # Process each condition block
         for condition in wf.get('conditions', []):
             seq = condition.get('sequence_number', 0)

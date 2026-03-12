@@ -96,7 +96,7 @@ def build_extractor(extractor_class, client, output_dir, client_name, creds, arg
     if extractor_class is WorkflowsExtractor:
         return extractor_class(
             client, output_dir, client_name,
-            with_field_updates=args.with_field_updates,
+            with_field_updates=True,
         )
 
     # Recruit blueprints — transitions + status filter

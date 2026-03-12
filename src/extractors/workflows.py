@@ -17,7 +17,7 @@ class WorkflowsExtractor(BaseExtractor):
     """Extract workflow rules from Zoho CRM"""
     
     def __init__(self, client: ZohoAPIClient, output_dir: Path, client_name: str,
-                 with_field_updates: bool = False):
+                 with_field_updates: bool = True):
         """
         Initialize workflows extractor
         
@@ -171,12 +171,12 @@ class WorkflowsExtractor(BaseExtractor):
         conditions = workflow.get('conditions', [])
         
         for condition in conditions:
-            instant_actions = condition.get('instant_actions', {})
-            actions = instant_actions.get('actions', [])
-            
-            for action in actions:
-                if action.get('type') == 'field_updates':
-                    field_update_actions.append(action)
+            for action_group_key in ('instant_actions', 'scheduled_actions'):
+                action_group = condition.get(action_group_key) or {}
+                for action in action_group.get('actions', []):
+                    if action.get('type') == 'field_updates':
+                        field_update_actions.append(action)
+ 
         
         if not field_update_actions:
             logger.info(f"  No field update actions found")
@@ -230,25 +230,21 @@ class WorkflowsExtractor(BaseExtractor):
         
         # Update workflow with enriched actions
         for condition in workflow.get('conditions', []):
-            instant_actions = condition.get('instant_actions', {})
-            if instant_actions and 'actions' in instant_actions:
-                # Replace actions with enriched versions
-                original_actions = instant_actions['actions']
-                updated_actions = []
-                
-                for orig_action in original_actions:
-                    if orig_action.get('type') == 'field_updates':
-                        # Find the enriched version
-                        enriched = next(
-                            (ea for ea in enriched_actions if ea['id'] == orig_action['id']),
-                            orig_action
-                        )
-                        updated_actions.append(enriched)
-                    else:
-                        updated_actions.append(orig_action)
-                
-                instant_actions['actions'] = updated_actions
-        
+            for action_group_key in ('instant_actions', 'scheduled_actions'):
+                action_group = condition.get(action_group_key) or {}
+                if 'actions' in action_group:
+                    updated_actions = []
+                    for orig_action in action_group['actions']:
+                        if orig_action.get('type') == 'field_updates':
+                            enriched = next(
+                                (ea for ea in enriched_actions if ea['id'] == orig_action['id']),
+                                orig_action
+                            )
+                            updated_actions.append(enriched)
+                        else:
+                            updated_actions.append(orig_action)
+                    action_group['actions'] = updated_actions
+                    
         # Add summary
         workflow['field_updates_summary'] = {
             'total_field_update_actions': len(field_update_actions),
@@ -316,10 +312,12 @@ class WorkflowsExtractor(BaseExtractor):
                 field_update_count = 0
                 conditions = workflow.get('conditions', [])
                 for condition in conditions:
-                    instant_actions = condition.get('instant_actions', {})
-                    actions = instant_actions.get('actions', [])
-                    action_count += len(actions)
-                    field_update_count += sum(1 for a in actions if a.get('type') == 'field_updates')
+                    for action_group_key in ('instant_actions', 'scheduled_actions'):
+                        action_group = condition.get(action_group_key) or {}
+                        actions = action_group.get('actions', [])
+                        action_count += len(actions)
+                        field_update_count += sum(1 for a in actions if a.get('type') == 'field_updates')                
+
                 
                 logger.info(f"  Found {action_count} total actions, {field_update_count} field updates")
                 

@@ -1,0 +1,59 @@
+{
+    "_template_version": "1.0",
+    "_instructions": "Copy this file and fill in one 'extracts' entry per endpoint. Remove _instructions and _template_version from the final file.",
+
+    "topic": "Short name for this extraction group (e.g. 'Cadences', 'Workflows', 'Connections')",
+    "zoho_app": "Target app: 'crm' | 'recruit' | 'flow' | 'books' | 'inventory'",
+    "output_dir": "Relative path under data/<client>/ where raw files land (e.g. 'data/{client}-crm/raw/')",
+
+    "extracts": [
+        {
+            "what": "Human-readable description of what this endpoint returns",
+            "endpoint": "https://crm.zoho.com/crm/vN/path/to/endpoint?param=value",
+            "http_method": "GET | POST",
+
+            "auth": {
+                "type": "session_cookie | oauth | static_token",
+                "headers_profile": "Which header block to use — 'crm_session', 'recruit_session', 'flow_session', or name a custom one",
+                "notes": "Any auth anomalies (e.g. 'requires X-Static-Token in addition to cookie', 'different org header needed')"
+            },
+
+            "pagination": {
+                "style": "page_number | offset | cursor | none",
+                "page_param": "Name of the page/start parameter (e.g. 'page', 'start')",
+                "size_param": "Name of the page size parameter (e.g. 'per_page', 'limit')",
+                "default_page_size": 50,
+                "break_condition": "How to detect last page: 'more_records_false' | 'empty_array' | 'count_lt_limit' | 'other — describe'",
+                "pagination_notes": "Any observed quirks (e.g. 'returned 49 of 50 on last page — do NOT use count < limit as sole break condition')"
+            },
+
+            "rate_limit_sensitivity": "low | medium | high",
+            "recommended_sleep_seconds": 0.5,
+
+            "response": {
+                "data_type": "json | html | xml",
+                "envelope_key": "Top-level key containing the records array (e.g. 'cadences', 'functions', 'custom_views')",
+                "response_file": "Filename to save raw response (e.g. 'cadences.json')",
+                "notable_fields": [
+                    "List fields that are particularly important for downstream analysis or cross-referencing",
+                    "e.g. 'custom_view.id — used to look up view criteria in the detail endpoint'"
+                ]
+            },
+
+            "leads_to_detail_calls": {
+                "enabled": false,
+                "detail_endpoint_template": "URL with {id} placeholder, e.g. 'https://crm.zoho.com/crm/v9/settings/custom_views/{id}?module={module}'",
+                "id_field_from_parent": "Field path in parent record that supplies the ID (e.g. 'custom_view.id')",
+                "extra_params_from_parent": ["Any other fields from the parent record needed to construct the detail URL, e.g. 'module.api_name'"],
+                "detail_response_file_pattern": "Naming pattern for per-record files (e.g. 'custom_view_{id}.json')"
+            },
+
+            "known_gotchas": [
+                "Document any observed anomalies, e.g. 'draft_cadence is null for published cadences with no pending draft'",
+                "e.g. 'Some Recruit endpoints return HTML instead of JSON — check Content-Type before parsing'"
+            ],
+
+            "notes": "Any other context useful for building or debugging this extractor"
+        }
+    ]
+}
