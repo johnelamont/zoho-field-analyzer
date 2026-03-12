@@ -119,14 +119,14 @@ class AnalyticsWorkspacesExtractor(BaseExtractor):
     def __init__(self, client: ZohoAPIClient, output_dir: Path, client_name: str,
                  rate_limit_config: Optional[Dict[str, Any]] = None):
         super().__init__(client, output_dir, client_name)
-        self.workspaces_dir = output_dir / 'analytics_workspaces'
+        self.workspaces_dir = output_dir / 'workspaces'
         self.workspaces_dir.mkdir(exist_ok=True)
 
         self.rate_limit_config = rate_limit_config or {}
         self.base_delay = self.rate_limit_config.get('base_delay', 1.0)
 
     def get_extractor_name(self) -> str:
-        return "analytics_workspaces"
+        return "workspaces"
 
     # ------------------------------------------------------------------
     # Endpoint 1: HOMEPAGEINFO
@@ -333,7 +333,7 @@ class AnalyticsWorkspacesExtractor(BaseExtractor):
                 'org_id': ws.get('ZSOID'),
             })
 
-        self.save_json(index_data, 'analytics_workspaces/analytics_workspaces_index.json')
+        self.save_json(index_data, 'workspaces/workspaces_index.json')
         logger.info(f"Saved workspace index ({len(index_data)} workspaces)")
 
         failed_items = []
@@ -404,7 +404,7 @@ class AnalyticsWorkspacesExtractor(BaseExtractor):
                 # Save per-workspace file
                 safe_name = self.sanitize_filename(ws_name)
                 filename = f"{safe_name}_{dbid}.json"
-                self.save_json(workspace_output, f'analytics_workspaces/{filename}')
+                self.save_json(workspace_output, f'workspaces/{filename}')
 
                 all_workspace_data.append({
                     'name': ws_name,

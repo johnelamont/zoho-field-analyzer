@@ -20,15 +20,19 @@ Orchestrates the full analysis:
     6. Generate outputs + HTML report
 
 Auto-discovery:
-  Given raw_dir = data/blades/raw, the pipeline looks for sibling
-  product extractions following the save_curl.py naming convention:
-    data/blades-flow/raw/flow_functions/        (analyzed with CRM)
-    data/blades-recruit/raw/                    (separate pipeline)
-  No copying required. Just extract each product and run the analyzer.
+  New layout: raw_dir = data/blades/raw/crm/
+    data/blades/raw/flow/functions/      (analyzed with CRM)
+    data/blades/raw/recruit/             (separate pipeline)
+
+  Legacy layout: raw_dir = data/blades/raw/
+    data/blades-flow/raw/flow_functions/ (analyzed with CRM)
+    data/blades-recruit/raw/             (separate pipeline)
 
 Output:
-  CRM    -> output/blades/blades_field_analysis.html
-  Recruit -> output/blades-recruit/blades_recruit_field_analysis.html
+  New:    data/blades/output/blades_field_analysis.html
+  Legacy: output/blades/blades_field_analysis.html
+
+Use analyze.py for the preferred CLI entry point.
 """
 import json
 import logging
@@ -44,6 +48,7 @@ from .deluge_analyzer import DelugeAnalyzer
 from .recruit.blueprint_analyzer import RecruitBlueprintAnalyzer
 from .recruit.workflow_analyzer import RecruitWorkflowAnalyzer
 from . import output
+from .generate_viz_export import generate_viz_export
 from .html_builder import build_html_report
 
 logging.basicConfig(
@@ -61,68 +66,97 @@ logger = logging.getLogger(__name__)
 #
 PRODUCT_SOURCES = {
     'flow': {
-        'suffix': 'flow',
-        'subdir': 'flow_functions',
+        'app': 'flow',
+        'subdir': 'functions',
         'prefix': 'Flow Function',
+        # Legacy layout (pre-restructure)
+        'legacy_suffix': 'flow',
+        'legacy_subdir': 'flow_functions',
     },
-    # Future products that share CRM field space go here, e.g.:
-    # 'desk': {
-    #     'suffix': 'desk',
-    #     'subdir': 'desk_functions',
-    #     'prefix': 'Desk Function',
-    # },
 }
+
+
+def _resolve_subdir(base: Path, new_name: str, legacy_name: str = None) -> Path:
+    """Return the first existing subdirectory, preferring new layout."""
+    new = base / new_name
+    if new.exists():
+        return new
+    if legacy_name:
+        legacy = base / legacy_name
+        if legacy.exists():
+            return legacy
+    return new  # Return new path even if missing (caller checks existence)
 
 
 def discover_product_dirs(raw_dir: Path) -> list:
     """
     Auto-discover sibling product extraction directories for CRM Deluge analysis.
 
-    Given raw_dir = data/blades/raw, derives:
-      data_root = data/
-      base_client = blades
-    Then checks for each product in PRODUCT_SOURCES:
-      data/blades-flow/raw/flow_functions/
+    New layout: raw_dir = data/blades/raw/crm/
+      Looks for: data/blades/raw/flow/functions/
+
+    Legacy layout: raw_dir = data/blades/raw/
+      Looks for: data/blades-flow/raw/flow_functions/
 
     Returns list of (product_name, functions_dir, source_prefix) tuples.
     """
-    # raw_dir = data/blades/raw  ->  client_dir = data/blades
-    client_dir = raw_dir.parent
-    data_root = client_dir.parent
-    base_client = client_dir.name  # "blades"
-
     found = []
     for product, cfg in PRODUCT_SOURCES.items():
-        sibling = data_root / f"{base_client}-{cfg['suffix']}" / 'raw' / cfg['subdir']
-        if sibling.exists() and any(sibling.glob("*.txt")):
-            found.append((product, sibling, cfg['prefix']))
-            logger.info(f"  Auto-discovered {product}: {sibling}")
+        # New layout: sibling app dir under same raw/
+        new_path = raw_dir.parent / cfg['app'] / cfg['subdir']
+        if new_path.exists() and any(new_path.glob("*.txt")):
+            found.append((product, new_path, cfg['prefix']))
+            logger.info(f"  Auto-discovered {product}: {new_path}")
+            continue
+
+        # Legacy layout: sibling client dir
+        if raw_dir.name == 'raw':
+            client_dir = raw_dir.parent
         else:
-            logger.debug(f"  No {product} data at {sibling}")
+            client_dir = raw_dir.parent.parent  # raw_dir is data/client/raw/crm
+        data_root = client_dir.parent
+        base_client = client_dir.name
+        legacy = data_root / f"{base_client}-{cfg['legacy_suffix']}" / 'raw' / cfg['legacy_subdir']
+        if legacy.exists() and any(legacy.glob("*.txt")):
+            found.append((product, legacy, cfg['prefix']))
+            logger.info(f"  Auto-discovered {product} (legacy): {legacy}")
+        else:
+            logger.debug(f"  No {product} data found")
 
     return found
 
 
 def _find_recruit_raw(raw_dir: Path) -> Path | None:
     """
-    Find the recruit raw data directory as a sibling of the CRM extraction.
+    Find the recruit raw data directory.
 
-    Given raw_dir = data/blades/raw, looks for data/blades-recruit/raw/.
-    Returns the path if it exists and has at least one recognized subdirectory,
-    otherwise None.
+    New layout: raw_dir = data/blades/raw/crm/
+      Looks for: data/blades/raw/recruit/
+
+    Legacy layout: raw_dir = data/blades/raw/
+      Looks for: data/blades-recruit/raw/
+
+    Returns the path if found, otherwise None.
     """
-    client_dir = raw_dir.parent
+    # New layout: sibling app dir under same raw/
+    recruit_new = raw_dir.parent / 'recruit'
+    new_subdirs = ['modules', 'blueprints', 'workflows', 'functions']
+    if recruit_new.exists() and any((recruit_new / sd).exists() for sd in new_subdirs):
+        return recruit_new
+
+    # Legacy layout: sibling client dir
+    if raw_dir.name == 'raw':
+        client_dir = raw_dir.parent
+    else:
+        client_dir = raw_dir.parent.parent
     data_root = client_dir.parent
     base_client = client_dir.name
 
-    recruit_raw = data_root / f"{base_client}-recruit" / 'raw'
-    if not recruit_raw.exists():
-        return None
-
-    # Check for at least one recruit data directory
-    subdirs = ['recruit_modules', 'recruit_blueprints', 'recruit_workflows', 'recruit_functions']
-    if any((recruit_raw / sd).exists() for sd in subdirs):
-        return recruit_raw
+    recruit_legacy = data_root / f"{base_client}-recruit" / 'raw'
+    if recruit_legacy.exists():
+        legacy_subdirs = ['recruit_modules', 'recruit_blueprints', 'recruit_workflows', 'recruit_functions']
+        if any((recruit_legacy / sd).exists() for sd in legacy_subdirs):
+            return recruit_legacy
 
     return None
 
@@ -259,6 +293,17 @@ def run_analysis(raw_dir: Path, output_dir: Path, client_name: str = "Client"):
     ai_path = output.generate_ai_export(tracker, output_dir)
     logger.info(f"Generated AI export: {ai_path}")
 
+    # Visualization export
+    viz_path = generate_viz_export(
+        tracker, rosetta, output_dir,
+        client_name=client_name,
+        product="crm",
+        wf_func_refs=wf_analyzer.get_function_references(workflows_dir),
+        bp_func_refs=bp_func_refs,
+        workflows_dir=workflows_dir,
+    )
+    logger.info(f"Generated viz export: {viz_path}")
+
     # =====================================================
     # Phase 7: Build self-contained HTML report
     # =====================================================
@@ -314,7 +359,7 @@ def run_analysis(raw_dir: Path, output_dir: Path, client_name: str = "Client"):
     # =====================================================
     recruit_raw = _find_recruit_raw(raw_dir)
     if recruit_raw:
-        recruit_out = output_dir.parent / f"{output_dir.name}-recruit"
+        recruit_out = output_dir / 'recruit'
         recruit_client = f"{client_name} Recruit"
         logger.info("")
         logger.info(f"Auto-discovered recruit data at {recruit_raw}")
@@ -336,10 +381,10 @@ def run_recruit_analysis(recruit_raw_dir: Path, output_dir: Path,
     logger.info(f"Starting RECRUIT field analysis on {recruit_raw_dir}")
     logger.info("=" * 60)
 
-    modules_dir = recruit_raw_dir / 'recruit_modules'
-    blueprints_dir = recruit_raw_dir / 'recruit_blueprints'
-    workflows_dir = recruit_raw_dir / 'recruit_workflows'
-    functions_dir = recruit_raw_dir / 'recruit_functions'
+    modules_dir = _resolve_subdir(recruit_raw_dir, 'modules', 'recruit_modules')
+    blueprints_dir = _resolve_subdir(recruit_raw_dir, 'blueprints', 'recruit_blueprints')
+    workflows_dir = _resolve_subdir(recruit_raw_dir, 'workflows', 'recruit_workflows')
+    functions_dir = _resolve_subdir(recruit_raw_dir, 'functions', 'recruit_functions')
 
     # At minimum we need modules to build the Rosetta Stone
     if not modules_dir.exists() or not any(modules_dir.glob("*.json")):
@@ -444,6 +489,19 @@ def run_recruit_analysis(recruit_raw_dir: Path, output_dir: Path,
     ai_path = output.generate_ai_export(tracker, output_dir)
     logger.info(f"Generated recruit AI export: {ai_path}")
 
+    # Visualization export
+    recruit_wf_refs = recruit_wf_analyzer.get_function_references(workflows_dir) if recruit_wf_analyzer else []
+    viz_path = generate_viz_export(
+        tracker, rosetta, output_dir,
+        client_name=client_name,
+        product="recruit",
+        wf_func_refs=recruit_wf_refs,
+        bp_func_refs=None,  # recruit blueprint analyzer has no get_function_references
+        workflows_dir=workflows_dir,
+    )
+    logger.info(f"Generated recruit viz export: {viz_path}")
+
+
     # =====================================================
     # Phase 7: Build self-contained HTML report
     # =====================================================
@@ -496,31 +554,24 @@ def run_recruit_analysis(recruit_raw_dir: Path, output_dir: Path,
 
 def _is_recruit_data(raw_dir: Path) -> bool:
     """Detect if raw_dir contains recruit data (vs CRM data)."""
+    # New layout: directory name is the app indicator
+    if raw_dir.name == 'recruit':
+        return True
+    # Legacy layout: recruit used prefixed subdirs
     has_recruit = (raw_dir / 'recruit_modules').exists()
     has_crm = (raw_dir / 'modules').exists()
     return has_recruit and not has_crm
 
 
 if __name__ == '__main__':
+    print("NOTE: This entry point is deprecated. Use analyze.py instead:")
+    print("  python analyze.py --client blades --app crm")
+    print("  python analyze.py --client blades --app recruit")
+    print("  python analyze.py --client blades --app all")
+    print()
+
     if len(sys.argv) < 3:
-        print("Usage: python -m src.main <raw_data_dir> <output_dir> [client_name]")
-        print()
-        print("Example:")
-        print("  python -m src.main data/blades/raw output/blades Blades")
-        print()
-        print("The pipeline auto-discovers sibling product extractions:")
-        print("  data/blades/raw/           <- CRM (required)")
-        print("  data/blades-recruit/raw/   <- Recruit (separate report, auto-detected)")
-        print("  data/blades-flow/raw/      <- Flow (analyzed with CRM, auto-detected)")
-        print()
-        print("Output:")
-        print("  output/blades/                 <- CRM analysis + HTML report")
-        print("  output/blades-recruit/         <- Recruit analysis + HTML report")
-        print()
-        print("You can also run recruit directly:")
-        print("  python -m src.analyzers.main data/blades-recruit/raw output/blades-recruit Blades-Recruit")
-        print()
-        print("Just run save_curl.py for each product, extract, then analyze.")
+        print("Legacy usage: python -m src.analyzers.main <raw_data_dir> <output_dir> [client_name]")
         sys.exit(1)
 
     raw_dir = Path(sys.argv[1])

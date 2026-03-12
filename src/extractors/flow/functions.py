@@ -30,11 +30,11 @@ class FlowFunctionsExtractor(BaseExtractor):
 
     def __init__(self, client: ZohoAPIClient, output_dir: Path, client_name: str):
         super().__init__(client, output_dir, client_name)
-        self.functions_dir = output_dir / 'flow_functions'
+        self.functions_dir = output_dir / 'functions'
         self.functions_dir.mkdir(exist_ok=True)
 
     def get_extractor_name(self) -> str:
-        return "flow_functions"
+        return "functions"
 
     def get_all_functions(self) -> List[Dict[str, Any]]:
         """
@@ -191,7 +191,7 @@ class FlowFunctionsExtractor(BaseExtractor):
 
                     # Save script to file
                     filename = f"{self.sanitize_filename(func_name)}_{func_id}.txt"
-                    self.save_text(full_content, f"flow_functions/{filename}")
+                    self.save_text(full_content, f"functions/{filename}")
 
                     # Flow mappings for the index
                     flow_mappings = func_detail.get('functionFlowMapping', [])
@@ -230,7 +230,7 @@ class FlowFunctionsExtractor(BaseExtractor):
             time.sleep(0.5)
 
         # Save master index
-        self.save_json(all_functions_data, 'flow_functions_index.json')
+        self.save_json(all_functions_data, 'functions_index.json')
 
         # Save failed log if any
         if failed_items:
@@ -248,7 +248,7 @@ def main():
     """Standalone execution for testing"""
     import sys
     print("This extractor should be run through the main extraction script")
-    print("Usage: python -m src.extractors.main --client CLIENT_NAME --extract flow_functions")
+    print("Usage: python -m src.extractors.main --client CLIENT_NAME --extract functions")
     sys.exit(1)
 
 

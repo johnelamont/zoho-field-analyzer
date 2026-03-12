@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zoho Flow Analyzer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0d0f14;
+    --surface: #151820;
+    --surface2: #1c2030;
+    --border: #252a38;
+    --border2: #2e354a;
+    --text: #e2e6f0;
+    --text-muted: #6b7594;
+    --text-dim: #3d4560;
+    --accent: #a78bfa;
+    --trigger:   #4f8ef7;
+    --function:  #a78bfa;
+    --field:     #34d399;
+    --blueprint: #fb923c;
+    --workflow:  #f472b6;
+    --module:    #60a5fa;
+    --function-glow: rgba(167,139,250,0.25);
+    --panel: 380px;
+    --sidebar: 262px;
+  }
+
+  body { font-family:'IBM Plex Sans',sans-serif; background:var(--bg); color:var(--text); height:100vh; display:flex; flex-direction:column; overflow:hidden; }
+
+  /* HEADER */
+  header { display:flex; align-items:center; padding:0 16px 0 0; height:52px; border-bottom:1px solid var(--border); background:var(--surface); flex-shrink:0; gap:12px; }
+  .sidebar-toggle { width:52px; height:52px; display:flex; align-items:center; justify-content:center; border-right:1px solid var(--border); cursor:pointer; color:var(--text-muted); font-size:16px; flex-shrink:0; transition:color .15s,background .15s; user-select:none; }
+  .sidebar-toggle:hover { color:var(--text); background:var(--surface2); }
+  .sidebar-toggle.active { color:var(--accent); }
+  .logo { display:flex; align-items:center; gap:10px; font-size:13px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--text-muted); white-space:nowrap; }
+  .logo-dot { width:8px; height:8px; border-radius:50%; background:var(--function); box-shadow:0 0 8px var(--function-glow); }
+  .view-tabs { display:flex; gap:3px; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:3px; margin-left:4px; }
+  .tab { padding:4px 12px; border-radius:5px; font-size:12px; font-weight:500; cursor:pointer; border:none; background:transparent; color:var(--text-muted); transition:all .15s; white-space:nowrap; }
+  .tab:hover { color:var(--text); background:var(--border); }
+  .tab.active { background:var(--surface2); color:var(--text); border:1px solid var(--border2); }
+  .header-right { display:flex; align-items:center; gap:12px; margin-left:auto; }
+  .client-badge { font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--function); background:rgba(167,139,250,.1); border:1px solid rgba(167,139,250,.2); padding:4px 10px; border-radius:4px; }
+
+  /* STATS BAR */
+  .stats-bar { display:flex; gap:20px; padding:7px 20px; background:var(--surface); border-bottom:1px solid var(--border); flex-shrink:0; align-items:center; }
+  .stat { display:flex; align-items:center; gap:6px; font-size:11px; color:var(--text-muted); }
+  .stat-num { font-family:'IBM Plex Mono',monospace; font-weight:500; color:var(--text); }
+  .stat-dot { width:6px; height:6px; border-radius:50%; }
+
+  /* MAIN */
+  .main { display:flex; flex:1; overflow:hidden; }
+
+  /* LEFT SIDEBAR */
+  .sidebar { width:var(--sidebar); flex-shrink:0; background:var(--surface); border-right:1px solid var(--border); display:flex; flex-direction:column; overflow:hidden; transition:width .22s cubic-bezier(.4,0,.2,1); }
+  .sidebar.collapsed { width:0; }
+  .sidebar-inner { width:var(--sidebar); display:flex; flex-direction:column; height:100%; overflow:hidden; }
+
+  .sb-section { flex-shrink:0; border-bottom:1px solid var(--border); padding:13px 13px 14px; }
+  .sb-section.grows { flex:1; overflow:hidden; display:flex; flex-direction:column; border-bottom:none; }
+  .sb-title { font-size:9px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--text-dim); margin-bottom:9px; display:flex; align-items:center; gap:5px; }
+  .sb-title span { color:var(--text-muted); }
+
+  /* search input */
+  .s-wrap { position:relative; }
+  .s-icon { position:absolute; left:9px; top:50%; transform:translateY(-50%); font-size:11px; color:var(--text-dim); pointer-events:none; }
+  .s-input { width:100%; background:var(--bg); border:1px solid var(--border); border-radius:6px; color:var(--text); font-family:'IBM Plex Mono',monospace; font-size:11px; padding:6px 26px 6px 26px; outline:none; transition:border-color .15s; }
+  .s-input::placeholder { color:var(--text-dim); }
+  .s-input:focus { border-color:var(--border2); }
+  .s-input.active { border-color:var(--accent); }
+  .s-clear { position:absolute; right:8px; top:50%; transform:translateY(-50%); font-size:11px; color:var(--text-dim); cursor:pointer; display:none; }
+  .s-clear.show { display:block; }
+  .s-clear:hover { color:var(--text); }
+
+  /* mode toggle */
+  .mode-toggle { display:flex; gap:2px; background:var(--bg); border:1px solid var(--border); border-radius:5px; padding:2px; margin-top:7px; }
+  .mode-btn { flex:1; padding:4px; border-radius:3px; font-size:10px; font-weight:600; letter-spacing:.04em; cursor:pointer; border:none; background:transparent; color:var(--text-muted); transition:all .15s; text-align:center; }
+  .mode-btn.active { background:var(--surface2); color:var(--text); border:1px solid var(--border2); }
+
+  /* match pill */
+  .match-pill { font-size:10px; font-family:'IBM Plex Mono',monospace; padding:2px 8px; border-radius:10px; background:rgba(167,139,250,.1); border:1px solid rgba(167,139,250,.25); color:var(--accent); margin-top:7px; display:inline-block; opacity:0; transition:opacity .2s; }
+  .match-pill.show { opacity:1; }
+
+  /* module select */
+  .f-select { width:100%; background:var(--bg); border:1px solid var(--border); border-radius:6px; color:var(--text); font-family:'IBM Plex Sans',sans-serif; font-size:11px; padding:6px 28px 6px 10px; outline:none; cursor:pointer; appearance:none; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%236b7594'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 10px center; transition:border-color .15s; }
+  .f-select.active { border-color:var(--field); color:var(--field); }
+
+  /* field results */
+  .field-results { margin-top:7px; display:flex; flex-direction:column; gap:3px; max-height:110px; overflow-y:auto; }
+  .field-results::-webkit-scrollbar { width:3px; }
+  .field-results::-webkit-scrollbar-thumb { background:var(--border2); }
+  .f-result { display:flex; align-items:center; gap:7px; padding:5px 7px; border-radius:4px; background:var(--surface2); border:1px solid var(--border); cursor:pointer; font-size:10px; transition:border-color .1s; }
+  .f-result:hover { border-color:var(--field); }
+  .f-result.active { border-color:var(--field); background:rgba(52,211,153,.06); }
+  .f-result-name { font-family:'IBM Plex Mono',monospace; color:var(--field); flex:1; }
+  .f-result-mod { color:var(--text-dim); font-size:9px; white-space:nowrap; }
+
+  /* org var list */
+  .ov-list { display:flex; flex-direction:column; gap:3px; flex:1; overflow-y:auto; }
+  .ov-list::-webkit-scrollbar { width:3px; }
+  .ov-list::-webkit-scrollbar-thumb { background:var(--border2); }
+  .ov-item { display:flex; align-items:flex-start; gap:7px; padding:6px 8px; border-radius:4px; background:var(--surface2); border:1px solid transparent; cursor:pointer; transition:border-color .1s; }
+  .ov-item:hover { border-color:var(--border2); }
+  .ov-item.active { border-color:var(--blueprint); background:rgba(251,146,60,.06); }
+  .ov-dot { width:7px; height:7px; border-radius:50%; background:var(--blueprint); flex-shrink:0; margin-top:3px; }
+  .ov-name { font-family:'IBM Plex Mono',monospace; font-size:10px; color:var(--blueprint); line-height:1.35; word-break:break-all; }
+  .ov-desc { font-size:9px; color:var(--text-dim); margin-top:1px; }
+  .ov-count { font-size:9px; font-family:'IBM Plex Mono',monospace; color:var(--text-dim); background:var(--bg); border:1px solid var(--border); padding:1px 5px; border-radius:3px; white-space:nowrap; flex-shrink:0; }
+
+  /* active filter chips */
+  .chips-bar { padding:7px 14px; display:flex; flex-wrap:wrap; gap:5px; border-bottom:1px solid var(--border); flex-shrink:0; }
+  .chips-bar:empty { display:none; }
+  .chip { display:inline-flex; align-items:center; gap:5px; font-size:10px; padding:3px 8px; border-radius:10px; border:1px solid var(--border2); background:var(--surface2); color:var(--text-muted); }
+  .chip-x { font-size:11px; cursor:pointer; color:var(--text-dim); }
+  .chip-x:hover { color:var(--text); }
+  .clear-all { font-size:10px; color:var(--text-dim); cursor:pointer; padding:3px 6px; border-radius:4px; border:none; background:none; }
+  .clear-all:hover { color:var(--text); }
+
+  /* GRAPH */
+  .graph-wrap { flex:1; position:relative; overflow:hidden; }
+  svg#graph { width:100%; height:100%; cursor:grab; }
+  svg#graph:active { cursor:grabbing; }
+
+  /* LEGEND */
+  .legend { position:absolute; bottom:20px; left:20px; background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:12px 16px; display:flex; flex-direction:column; gap:7px; }
+  .legend-title { font-size:10px; font-weight:600; letter-spacing:.1em; text-transform:uppercase; color:var(--text-muted); margin-bottom:3px; }
+  .legend-item { display:flex; align-items:center; gap:8px; font-size:11px; color:var(--text-muted); }
+  .legend-dot { width:10px; height:10px; border-radius:50%; flex-shrink:0; }
+
+  /* CONTROLS */
+  .controls { position:absolute; bottom:20px; right:20px; display:flex; flex-direction:column; gap:4px; }
+  .ctrl-btn { width:32px; height:32px; background:var(--surface); border:1px solid var(--border); color:var(--text-muted); border-radius:6px; font-size:16px; display:flex; align-items:center; justify-content:center; cursor:pointer; transition:all .15s; user-select:none; }
+  .ctrl-btn:hover { background:var(--surface2); color:var(--text); border-color:var(--border2); }
+
+  /* NODES */
+  .node circle { stroke-width:2; cursor:pointer; }
+  .node.selected circle { stroke-width:3; }
+  .node text { font-family:'IBM Plex Sans',sans-serif; font-size:11px; fill:var(--text); pointer-events:none; text-anchor:middle; dominant-baseline:central; }
+  .node .node-label { font-size:10px; fill:var(--text-muted); dominant-baseline:hanging; }
+
+  /* LINKS */
+  .link { stroke-opacity:.5; stroke-width:1.5; fill:none; }
+  .link.highlighted { stroke-opacity:1; stroke-width:2.5; }
+  .link.dimmed { stroke-opacity:.06; }
+
+  /* FILTER STATES */
+  .node.f-hide { display:none; }
+  .node.f-dim circle { fill-opacity:.06 !important; stroke-opacity:.12 !important; }
+  .node.f-dim text { fill-opacity:.12; }
+  .node.f-match circle { stroke-width:3; }
+  .link.f-hide { display:none; }
+  .link.f-dim { stroke-opacity:.04 !important; }
+
+  /* RIGHT PANEL */
+  .panel { width:var(--panel); flex-shrink:0; background:var(--surface); border-left:1px solid var(--border); display:flex; flex-direction:column; overflow:hidden; transition:width .25s ease; }
+  .panel.hidden { width:0; }
+  .panel-header { padding:18px 18px 14px; border-bottom:1px solid var(--border); flex-shrink:0; }
+  .panel-badge { font-size:10px; font-weight:600; letter-spacing:.1em; text-transform:uppercase; padding:3px 8px; border-radius:3px; display:inline-block; margin-bottom:10px; }
+  .panel-title { font-size:15px; font-weight:600; line-height:1.3; word-break:break-word; }
+  .panel-sub { font-size:12px; color:var(--text-muted); margin-top:4px; font-family:'IBM Plex Mono',monospace; }
+  .panel-close { float:right; background:none; border:none; color:var(--text-muted); cursor:pointer; font-size:18px; line-height:1; padding:0 0 0 8px; }
+  .panel-close:hover { color:var(--text); }
+  .panel-body { flex:1; overflow-y:auto; padding:14px 18px; }
+  .panel-body::-webkit-scrollbar { width:4px; }
+  .panel-body::-webkit-scrollbar-thumb { background:var(--border2); border-radius:2px; }
+  .p-section { margin-bottom:18px; }
+  .p-section-title { font-size:10px; font-weight:600; letter-spacing:.1em; text-transform:uppercase; color:var(--text-muted); margin-bottom:8px; padding-bottom:5px; border-bottom:1px solid var(--border); }
+  .p-kv { display:grid; grid-template-columns:auto 1fr; gap:6px 12px; align-items:start; }
+  .p-k { font-size:11px; color:var(--text-muted); white-space:nowrap; }
+  .p-v { font-size:11px; color:var(--text); font-family:'IBM Plex Mono',monospace; word-break:break-word; }
+  .tag-list { display:flex; flex-wrap:wrap; gap:5px; }
+  .tag { font-size:10px; font-family:'IBM Plex Mono',monospace; padding:3px 8px; border-radius:3px; border:1px solid var(--border2); color:var(--text-muted); background:var(--surface2); }
+  .tag.w { border-color:rgba(251,146,60,.3); color:var(--blueprint); background:rgba(251,146,60,.06); }
+  .tag.r { border-color:rgba(52,211,153,.3); color:var(--field); background:rgba(52,211,153,.06); }
+  .c-list { display:flex; flex-direction:column; gap:5px; }
+  .c-item { display:flex; align-items:center; gap:8px; font-size:11px; padding:6px 8px; background:var(--surface2); border:1px solid var(--border); border-radius:5px; cursor:pointer; transition:border-color .15s; }
+  .c-item:hover { border-color:var(--border2); }
+  .c-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+  .empty-panel { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; color:var(--text-dim); padding:40px; text-align:center; }
+  .empty-icon { font-size:32px; opacity:.4; }
+  .empty-hint { font-size:13px; line-height:1.5; color:var(--text-muted); }
+
+  /* TOOLTIP */
+  .tooltip { position:absolute; background:var(--surface2); border:1px solid var(--border2); border-radius:6px; padding:8px 12px; font-size:11px; pointer-events:none; opacity:0; transition:opacity .15s; max-width:220px; z-index:100; line-height:1.5; }
+  .tooltip.show { opacity:1; }
+  .tooltip strong { display:block; margin-bottom:3px; color:var(--text); }
+  .tooltip span { color:var(--text-muted); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="sidebar-toggle active" id="sbToggle" onclick="toggleSidebar()" title="Search & Filter (S)">☰</div>
+  <div class="logo"><div class="logo-dot"></div>Zoho Flow Analyzer</div>
+  <div class="view-tabs">
+    <button class="tab active" onclick="switchView('all',event)">All Flows</button>
+    <button class="tab" onclick="switchView('functions',event)">Functions</button>
+    <button class="tab" onclick="switchView('fields',event)">Field Writes</button>
+    <button class="tab" onclick="switchView('blueprints',event)">Blueprints</button>
+    <button class="tab" onclick="switchView('workflows',event)">Workflows</button>
+  </div>
+  <div class="header-right"><span class="client-badge">demo-client</span></div>
+</header>
+
+<div class="stats-bar" id="statsBar"></div>
+
+<div class="main">
+
+  <!-- ═══ LEFT SIDEBAR ═══ -->
+  <div class="sidebar" id="sidebar">
+    <div class="sidebar-inner">
+
+      <!-- Free text search -->
+      <div class="sb-section">
+        <div class="sb-title">🔍 <span>Node Search</span></div>
+        <div class="s-wrap">
+          <span class="s-icon">⌕</span>
+          <input class="s-input" id="nameQ" type="text" placeholder="Function, field, blueprint…" oninput="onNameInput()">
+          <span class="s-clear" id="nameClear" onclick="clearName()">✕</span>
+        </div>
+        <div class="mode-toggle">
+          <button class="mode-btn active" id="mHide" onclick="setMode('hide')">Hide Others</button>
+          <button class="mode-btn" id="mHl" onclick="setMode('highlight')">Highlight</button>
+        </div>
+        <div class="match-pill" id="matchPill">0 matches</div>
+      </div>
+
+      <!-- Module filter -->
+      <div class="sb-section">
+        <div class="sb-title">◉ <span>Module Filter</span></div>
+        <select class="f-select" id="modSel" onchange="onModChange()">
+          <option value="">— All Modules —</option>
+        </select>
+      </div>
+
+      <!-- Field API name lookup -->
+      <div class="sb-section">
+        <div class="sb-title">◆ <span>Field API Lookup</span></div>
+        <div class="s-wrap">
+          <span class="s-icon">⌕</span>
+          <input class="s-input" id="fieldQ" type="text" placeholder="e.g. Lead_Score, Stage…" oninput="onFieldInput()">
+          <span class="s-clear" id="fieldClear" onclick="clearField()">✕</span>
+        </div>
+        <div class="field-results" id="fieldResults"></div>
+      </div>
+
+      <!-- Org variables -->
+      <div class="sb-section grows">
+        <div class="sb-title">⚙ <span>Org Variables</span></div>
+        <div class="s-wrap" style="margin-bottom:8px">
+          <span class="s-icon">⌕</span>
+          <input class="s-input" id="ovQ" type="text" placeholder="Search variables…" oninput="renderOvList()">
+        </div>
+        <div class="ov-list" id="ovList"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- right side: chips + graph + panel -->
+  <div style="display:flex;flex-direction:column;flex:1;overflow:hidden">
+    <div class="chips-bar" id="chipsBar"></div>
+    <div style="display:flex;flex:1;overflow:hidden">
+
+      <div class="graph-wrap">
+        <svg id="graph">
+          <defs>
+            <marker id="a-function"  markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L0,6 L6,3 z" fill="rgba(167,139,250,.7)"/></marker>
+            <marker id="a-trigger"   markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L0,6 L6,3 z" fill="rgba(79,142,247,.7)"/></marker>
+            <marker id="a-field"     markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L0,6 L6,3 z" fill="rgba(52,211,153,.7)"/></marker>
+            <marker id="a-blueprint" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L0,6 L6,3 z" fill="rgba(251,146,60,.7)"/></marker>
+            <marker id="a-workflow"  markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L0,6 L6,3 z" fill="rgba(244,114,182,.7)"/></marker>
+            <marker id="a-module"    markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L0,6 L6,3 z" fill="rgba(96,165,250,.4)"/></marker>
+          </defs>
+          <g id="zoomGroup"></g>
+        </svg>
+        <div class="tooltip" id="tooltip"></div>
+        <div class="legend" id="legend"></div>
+        <div class="controls">
+          <div class="ctrl-btn" onclick="zoomIn()">+</div>
+          <div class="ctrl-btn" onclick="zoomOut()">−</div>
+          <div class="ctrl-btn" onclick="resetZoom()" style="font-size:12px">⊙</div>
+        </div>
+      </div>
+
+      <div class="panel hidden" id="detailPanel">
+        <div class="empty-panel" id="emptyState">
+          <div class="empty-icon">◎</div>
+          <div class="empty-hint">Click any node to inspect its connections, triggers, and field interactions</div>
+        </div>
+        <div id="nodeDetail" style="display:none;flex-direction:column;height:100%">
+          <div class="panel-header">
+            <button class="panel-close" onclick="closePanel()">✕</button>
+            <div class="panel-badge" id="pBadge"></div>
+            <div class="panel-title" id="pTitle"></div>
+            <div class="panel-sub" id="pSub"></div>
+          </div>
+          <div class="panel-body" id="pBody"></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════
+// DEMO DATA
+// ══════════════════════════════════════════════════════
+// ══════════════════════════════════════════════════════
+// DATA — loaded from viz_data.json (generated by zoho-field-analyzer)
+// Falls back to embedded demo data if file not found.
+// ══════════════════════════════════════════════════════
+const DEMO_DATA = {
+  org_variables:[
+    {id:"ov1",name:"ORG_LEAD_SCORE_THRESHOLD",   value:"80",           type:"Integer",used_in:["fn_004"],description:"Min score to trigger lead alert"},
+    {id:"ov2",name:"ORG_APPROVAL_NOTIFY_EMAIL",  value:"mgr@demo.com", type:"String", used_in:["fn_003"],description:"Recipient for approval emails"},
+    {id:"ov3",name:"ORG_HEALTH_WEIGHT_REVENUE",  value:"0.4",          type:"Decimal",used_in:["fn_005"],description:"Revenue weighting for health score"},
+    {id:"ov4",name:"ORG_HEALTH_WEIGHT_ACTIVITY", value:"0.35",         type:"Decimal",used_in:["fn_005"],description:"Activity weighting for health score"},
+    {id:"ov5",name:"ORG_RECRUIT_SYNC_ENABLED",   value:"true",         type:"Boolean",used_in:["fn_006"],description:"Feature flag — Recruit→CRM sync"},
+    {id:"ov6",name:"ORG_STAGE_ADVANCE_DAYS",     value:"14",           type:"Integer",used_in:["fn_001"],description:"Days overdue before stage advances"},
+    {id:"ov7",name:"ORG_SLACK_FALLBACK_USER",    value:"@ops-team",    type:"String", used_in:["fn_002","fn_005"],description:"Slack fallback mention"},
+    {id:"ov8",name:"ORG_DEAL_MIN_AMOUNT",        value:"5000",         type:"Integer",used_in:["fn_003"],description:"Min deal size for approval flow"},
+  ],
+  functions:[
+    {id:"fn_001",name:"UpdateDealStageOnClose",       type:"scheduled",          schedule:"Daily 02:00",      module:"Deals",    fields_written:["Stage","Closed_Date","Probability"],          fields_read:["Amount","Expected_Revenue","Owner"],               triggers_workflow:["wf_001"],calls_webhook:null,   description:"Nightly job — advances Deal stage for overdue open deals"},
+    {id:"fn_002",name:"SyncContactOwnerToDeals",      type:"workflow_triggered", schedule:null,               module:"Contacts", fields_written:["Deal_Owner","Account_Manager"],               fields_read:["Contact_Owner","Account_Name"],                    triggers_workflow:null,       calls_webhook:"wk_001",description:"Mirrors Contact owner to all linked Deals when owner changes"},
+    {id:"fn_003",name:"BlueprintOnApproval_SetFields",type:"blueprint_triggered",schedule:null,               module:"Deals",    fields_written:["Approval_Status","Approved_By","Approval_Date"],fields_read:["Stage","Amount"],                               triggers_workflow:["wf_002"],calls_webhook:null,   description:"Fires on blueprint Approval transition — stamps approval metadata"},
+    {id:"fn_004",name:"LeadScoringScheduled",         type:"scheduled",          schedule:"Every 6 hours",    module:"Leads",    fields_written:["Lead_Score","Lead_Grade","Priority"],         fields_read:["No_of_Employees","Industry","Lead_Source","Email_Opted_Out"],triggers_workflow:["wf_003"],calls_webhook:null,description:"Recalculates lead scores; high-score leads trigger nurture workflow"},
+    {id:"fn_005",name:"AccountHealthIndex",           type:"scheduled",          schedule:"Weekly Mon 06:00", module:"Accounts", fields_written:["Health_Score","Risk_Flag","Last_Health_Check"],fields_read:["Annual_Revenue","Last_Activity_Time","No_of_Open_Deals"],triggers_workflow:null,calls_webhook:"wk_002",description:"Computes account health; posts to Slack via webhook"},
+    {id:"fn_006",name:"RecruitSyncCandidateStatus",   type:"standalone",         schedule:null,               module:"Candidates (Recruit)",fields_written:["CRM_Contact_Status","Hire_Stage"],fields_read:["Application_Status","Interview_Score"],            triggers_workflow:null,       calls_webhook:null,   description:"Manual sync — pushes Recruit candidate status to CRM Contact"},
+  ],
+  fields:[
+    {id:"fl_stage",   name:"Stage",           module:"Deals",      api_name:"Stage"},
+    {id:"fl_closed",  name:"Closed Date",     module:"Deals",      api_name:"Closed_Date"},
+    {id:"fl_prob",    name:"Probability",     module:"Deals",      api_name:"Probability"},
+    {id:"fl_downer",  name:"Deal Owner",      module:"Deals",      api_name:"Deal_Owner"},
+    {id:"fl_amgr",    name:"Account Manager", module:"Deals",      api_name:"Account_Manager"},
+    {id:"fl_appst",   name:"Approval Status", module:"Deals",      api_name:"Approval_Status"},
+    {id:"fl_appby",   name:"Approved By",     module:"Deals",      api_name:"Approved_By"},
+    {id:"fl_appdt",   name:"Approval Date",   module:"Deals",      api_name:"Approval_Date"},
+    {id:"fl_score",   name:"Lead Score",      module:"Leads",      api_name:"Lead_Score"},
+    {id:"fl_grade",   name:"Lead Grade",      module:"Leads",      api_name:"Lead_Grade"},
+    {id:"fl_pri",     name:"Priority",        module:"Leads",      api_name:"Priority"},
+    {id:"fl_health",  name:"Health Score",    module:"Accounts",   api_name:"Health_Score"},
+    {id:"fl_risk",    name:"Risk Flag",       module:"Accounts",   api_name:"Risk_Flag"},
+    {id:"fl_hire",    name:"Hire Stage",      module:"Candidates", api_name:"Hire_Stage"},
+  ],
+  blueprints:[
+    {id:"bp_001",name:"Deal Approval Flow",module:"Deals",transitions:[{from:"Negotiation",to:"Pending Approval",action:"Submit for Review"},{from:"Pending Approval",to:"Closed Won",action:"Approve"},{from:"Pending Approval",to:"Negotiation",action:"Reject"}],triggers_function:"fn_003",fields_locked:["Amount","Stage","Close_Date"]},
+    {id:"bp_002",name:"Lead Qualification", module:"Leads",transitions:[{from:"New",to:"Working",action:"Assign Rep"},{from:"Working",to:"Qualified",action:"Qualify"},{from:"Working",to:"Junk Lead",action:"Disqualify"},{from:"Qualified",to:"Converted",action:"Convert"}],triggers_function:null,fields_locked:["Lead_Source","Rating"]},
+  ],
+  workflows:[
+    {id:"wf_001",name:"Notify Manager on Stage Change",module:"Deals",  trigger:{event:"Field Edit",field:"Stage"},         conditions:[{field:"Stage",op:"equals",value:"Closed Won"}],       actions:[{type:"Email Alert",target:"Deal Owner"},{type:"Field Update",field:"Last_Stage_Change",value:"now()"}],called_by_function:"fn_001"},
+    {id:"wf_002",name:"Approval Audit Trail",          module:"Deals",  trigger:{event:"Field Edit",field:"Approval_Status"},conditions:[],                                                       actions:[{type:"Field Update",field:"Approval_Log",value:"append timestamp"},{type:"Tag",value:"approved"}],called_by_function:"fn_003"},
+    {id:"wf_003",name:"High-Score Lead Alert",         module:"Leads",  trigger:{event:"Field Edit",field:"Lead_Score"},    conditions:[{field:"Lead_Score",op:"greater_than",value:"80"}],      actions:[{type:"Email Alert",target:"Lead Owner"},{type:"Field Update",field:"Priority",value:"High"},{type:"Task",value:"Follow up 24h"}],called_by_function:"fn_004"},
+  ],
+  webhooks:[
+    {id:"wk_001",name:"Slack — CRM Ops",          url_fragment:"hooks.zoho.com/flow/...",owned_by:"admin@demo.com"},
+    {id:"wk_002",name:"Slack — Account Health",   url_fragment:"hooks.zoho.com/flow/...",owned_by:"ops@demo.com"},
+  ],
+};
+
+// D is populated by loadData() before init() runs.
+let D = null;
+
+// ══════════════════════════════════════════════════════
+// CONSTANTS
+// ══════════════════════════════════════════════════════
+const NC = {trigger:'#4f8ef7',function:'#a78bfa',field:'#34d399',blueprint:'#fb923c',workflow:'#f472b6',module:'#60a5fa',webhook:'#facc15'};
+const NR = {function:22,blueprint:20,workflow:18,field:13,webhook:14,module:16,trigger:13};
+const TL = {function:'Deluge Function',blueprint:'Blueprint',workflow:'Workflow',field:'Field',trigger:'Trigger',module:'Module',webhook:'Webhook'};
+const TB = {function:'rgba(167,139,250,.15)',blueprint:'rgba(251,146,60,.15)',workflow:'rgba(244,114,182,.15)',field:'rgba(52,211,153,.15)',trigger:'rgba(79,142,247,.15)',module:'rgba(96,165,250,.15)',webhook:'rgba(250,204,21,.15)'};
+const ICONS = {function:'ƒ',blueprint:'⬡',workflow:'⚡',field:'◆',trigger:'▶',module:'◉',webhook:'⇗'};
+
+// ══════════════════════════════════════════════════════
+// STATE
+// ══════════════════════════════════════════════════════
+let curView='all', filterMode='hide';
+let sim, svg, zg, zoom;
+let allNodes=[], allLinks=[];
+let sbOpen=true;
+const F = {name:'',module:'',field:null,orgVar:null};
+
+// ══════════════════════════════════════════════════════
+// SIDEBAR
+// ══════════════════════════════════════════════════════
+function toggleSidebar(){
+  sbOpen=!sbOpen;
+  document.getElementById('sidebar').classList.toggle('collapsed',!sbOpen);
+  document.getElementById('sbToggle').classList.toggle('active',sbOpen);
+  setTimeout(()=>{ if(sim) sim.alpha(.1).restart(); },240);
+}
+
+function initSidebar(){
+  const mods=[...new Set([...D.functions.map(f=>f.module),...D.fields.map(f=>f.module),...D.blueprints.map(b=>b.module),...D.workflows.map(w=>w.module)])].sort();
+  const sel=document.getElementById('modSel');
+  mods.forEach(m=>{ const o=document.createElement('option'); o.value=m; o.textContent=m; sel.appendChild(o); });
+  renderOvList();
+}
+
+function renderOvList(){
+  const q=(document.getElementById('ovQ').value||'').toLowerCase();
+  const list=document.getElementById('ovList');
+  const items=D.org_variables.filter(v=>!q||v.name.toLowerCase().includes(q)||(v.description||'').toLowerCase().includes(q));
+  list.innerHTML=items.map(v=>`
+    <div class="ov-item ${F.orgVar===v.id?'active':''}" onclick="toggleOv('${v.id}')">
+      <div class="ov-dot"></div>
+      <div style="flex:1;min-width:0">
+        <div class="ov-name">${v.name}</div>
+        <div class="ov-desc">${v.type} · ${v.description}</div>
+      </div>
+      <div class="ov-count">${v.used_in.length}fn</div>
+    </div>`).join('')||`<div style="font-size:11px;color:var(--text-dim);padding:6px 0">No matches</div>`;
+}
+
+// ══════════════════════════════════════════════════════
+// FILTER INPUT HANDLERS
+// ══════════════════════════════════════════════════════
+function onNameInput(){
+  const v=document.getElementById('nameQ').value.trim();
+  F.name=v;
+  document.getElementById('nameClear').classList.toggle('show',v.length>0);
+  document.getElementById('nameQ').classList.toggle('active',v.length>0);
+  applyFilters(); updateChips();
+}
+function clearName(){ document.getElementById('nameQ').value=''; F.name=''; document.getElementById('nameClear').classList.remove('show'); document.getElementById('nameQ').classList.remove('active'); applyFilters(); updateChips(); }
+
+function setMode(m){
+  filterMode=m;
+  document.getElementById('mHide').classList.toggle('active',m==='hide');
+  document.getElementById('mHl').classList.toggle('active',m==='highlight');
+  applyFilters();
+}
+
+function onModChange(){
+  F.module=document.getElementById('modSel').value;
+  document.getElementById('modSel').classList.toggle('active',!!F.module);
+  applyFilters(); updateChips();
+}
+
+function onFieldInput(){
+  const v=document.getElementById('fieldQ').value.trim().toLowerCase();
+  document.getElementById('fieldClear').classList.toggle('show',v.length>0);
+  document.getElementById('fieldQ').classList.toggle('active',v.length>0);
+  const res=v?D.fields.filter(f=>f.api_name.toLowerCase().includes(v)||f.name.toLowerCase().includes(v)):[];
+  document.getElementById('fieldResults').innerHTML=res.map(f=>`
+    <div class="f-result ${F.field===f.id?'active':''}" onclick="pickField('${f.id}')">
+      <span class="f-result-name">${f.api_name}</span>
+      <span class="f-result-mod">${f.module}</span>
+    </div>`).join('')||(v?`<div style="font-size:10px;color:var(--text-dim);padding:4px 0">Not found</div>`:'');
+}
+function clearField(){ document.getElementById('fieldQ').value=''; document.getElementById('fieldClear').classList.remove('show'); document.getElementById('fieldQ').classList.remove('active'); F.field=null; document.getElementById('fieldResults').innerHTML=''; applyFilters(); updateChips(); }
+function pickField(id){ F.field=F.field===id?null:id; onFieldInput(); applyFilters(); updateChips(); }
+
+function toggleOv(id){ F.orgVar=F.orgVar===id?null:id; renderOvList(); applyFilters(); updateChips(); }
+
+// ══════════════════════════════════════════════════════
+// APPLY FILTERS
+// ══════════════════════════════════════════════════════
+function nodeMatches(n){
+  const d=n.data||{};
+  if(F.name){ const q=F.name.toLowerCase(); if(![n.label,d.api_name||'',d.description||'',d.name||''].join(' ').toLowerCase().includes(q)) return false; }
+  if(F.module){ const nm=d.module||d.name||''; if(nm!==F.module) return false; }
+  if(F.field){
+    const fld=D.fields.find(f=>f.id===F.field);
+    if(fld){
+      const ok=n.id===F.field
+        ||(d.fields_written||[]).some(x=>x===fld.api_name||x===fld.name)
+        ||(d.fields_read||[]).some(x=>x===fld.api_name)
+        ||(n.type==='workflow'&&(d.actions||[]).some(a=>a.field===fld.api_name));
+      if(!ok) return false;
+    }
+  }
+  if(F.orgVar){
+    const ov=D.org_variables.find(v=>v.id===F.orgVar);
+    if(ov&&!ov.used_in.includes(n.id)) return false;
+  }
+  return true;
+}
+
+function hasFilter(){ return F.name||F.module||F.field||F.orgVar; }
+
+function applyFilters(){
+  if(!allNodes.length) return;
+  const active=hasFilter();
+  const matched=new Set();
+  if(active) allNodes.forEach(n=>{ if(nodeMatches(n)) matched.add(n.id); });
+
+  const pill=document.getElementById('matchPill');
+  pill.classList.toggle('show',active&&F.name.length>0);
+  if(active&&F.name) pill.textContent=`${matched.size} match${matched.size!==1?'es':''}`;
+
+  zg.selectAll('.node').each(function(d){
+    const el=d3.select(this);
+    el.classed('f-hide',false).classed('f-dim',false).classed('f-match',false);
+    if(!active) return;
+    if(matched.has(d.id)) el.classed('f-match',true);
+    else if(filterMode==='hide') el.classed('f-hide',true);
+    else el.classed('f-dim',true);
+  });
+  zg.selectAll('.link').each(function(d){
+    const el=d3.select(this);
+    el.classed('f-hide',false).classed('f-dim',false);
+    if(!active) return;
+    const ok=matched.has(d.source.id||d.source)||matched.has(d.target.id||d.target);
+    if(filterMode==='hide') el.classed('f-hide',!ok);
+    else el.classed('f-dim',!ok);
+  });
+}
+
+// ══════════════════════════════════════════════════════
+// CHIPS
+// ══════════════════════════════════════════════════════
+function updateChips(){
+  const chips=[];
+  if(F.name) chips.push({label:`"${F.name}"`,col:'var(--accent)',clr:'clearName()'});
+  if(F.module) chips.push({label:`Module: ${F.module}`,col:'var(--module)',clr:'clearMod()'});
+  if(F.field){ const f=D.fields.find(x=>x.id===F.field); chips.push({label:`Field: ${f?.api_name||F.field}`,col:'var(--field)',clr:'clearField()'}); }
+  if(F.orgVar){ const v=D.org_variables.find(x=>x.id===F.orgVar); chips.push({label:`Var: ${v?.name||F.orgVar}`,col:'var(--blueprint)',clr:'clearOv()'}); }
+  document.getElementById('chipsBar').innerHTML=
+    chips.map(c=>`<div class="chip" style="border-color:${c.col}44;color:${c.col}">${c.label}<span class="chip-x" onclick="${c.clr}">✕</span></div>`).join('')+
+    (chips.length>1?`<button class="clear-all" onclick="clearAll()">Clear all</button>`:'');
+}
+function clearMod(){ document.getElementById('modSel').value=''; F.module=''; document.getElementById('modSel').classList.remove('active'); applyFilters(); updateChips(); }
+function clearOv(){ F.orgVar=null; renderOvList(); applyFilters(); updateChips(); }
+function clearAll(){ clearName(); clearMod(); clearField(); clearOv(); }
+
+// ══════════════════════════════════════════════════════
+// GRAPH BUILD
+// ══════════════════════════════════════════════════════
+function buildGraph(view){
+  const nodes=[],links=[],map={};
+  const add=n=>{ if(!map[n.id]){ map[n.id]=n; nodes.push(n); } };
+  const lnk=(s,t,type)=>links.push({source:s,target:t,type});
+
+  if(view==='all'||view==='functions'){
+    D.functions.forEach(fn=>{
+      add({id:fn.id,label:fn.name,type:'function',data:fn});
+      const mid='m_'+fn.module.replace(/\W/g,'_');
+      add({id:mid,label:fn.module,type:'module',data:{name:fn.module}});
+      lnk(mid,fn.id,'module');
+      if(fn.type==='scheduled'){ const tid='ts_'+fn.id; add({id:tid,label:fn.schedule||'Scheduled',type:'trigger',data:{name:fn.schedule}}); lnk(tid,fn.id,'trigger'); }
+    });
+    D.functions.filter(f=>f.calls_webhook).forEach(fn=>{
+      const wh=D.webhooks.find(w=>w.id===fn.calls_webhook);
+      if(wh){ if(!map[wh.id]) add({id:wh.id,label:wh.name,type:'webhook',data:wh}); if(!map[fn.id]) add({id:fn.id,label:fn.name,type:'function',data:fn}); lnk(fn.id,wh.id,'function'); }
+    });
+  }
+  if(view==='all'||view==='fields'){
+    D.fields.forEach(f=>add({id:f.id,label:f.name,type:'field',data:f}));
+    D.functions.forEach(fn=>{
+      if(!map[fn.id]) add({id:fn.id,label:fn.name,type:'function',data:fn});
+      (fn.fields_written||[]).forEach(n=>{ const f=D.fields.find(x=>x.api_name===n||x.name===n); if(f) lnk(fn.id,f.id,'field'); });
+    });
+  }
+  if(view==='all'||view==='blueprints'){
+    D.blueprints.forEach(bp=>{
+      add({id:bp.id,label:bp.name,type:'blueprint',data:bp});
+      if(bp.triggers_function){ const fn=D.functions.find(f=>f.id===bp.triggers_function); if(fn){ if(!map[fn.id]) add({id:fn.id,label:fn.name,type:'function',data:fn}); lnk(bp.id,fn.id,'blueprint'); } }
+      bp.transitions.forEach((tr,i)=>{ const tid=`${bp.id}_t${i}`; add({id:tid,label:tr.action,type:'trigger',data:{name:tr.action,from:tr.from,to:tr.to}}); lnk(bp.id,tid,'blueprint'); });
+    });
+  }
+  if(view==='all'||view==='workflows'){
+    D.workflows.forEach(wf=>{
+      add({id:wf.id,label:wf.name,type:'workflow',data:wf});
+      if(wf.called_by_function){ const fn=D.functions.find(f=>f.id===wf.called_by_function); if(fn){ if(!map[fn.id]) add({id:fn.id,label:fn.name,type:'function',data:fn}); lnk(fn.id,wf.id,'workflow'); } }
+      (wf.actions||[]).filter(a=>a.type==='Field Update').forEach(a=>{ const f=D.fields.find(x=>x.api_name===a.field); if(f){ if(!map[f.id]) add({id:f.id,label:f.name,type:'field',data:f}); lnk(wf.id,f.id,'field'); } });
+    });
+  }
+  return {nodes,links};
+}
+
+// ══════════════════════════════════════════════════════
+// RENDER
+// ══════════════════════════════════════════════════════
+function initSVG(){
+  svg=d3.select('#graph');
+  zg=d3.select('#zoomGroup');
+  zoom=d3.zoom().scaleExtent([.2,3]).on('zoom',e=>zg.attr('transform',e.transform));
+  svg.call(zoom);
+}
+
+function render(view){
+  const {nodes,links}=buildGraph(view);
+  allNodes=nodes; allLinks=links;
+  const w=document.querySelector('.graph-wrap').clientWidth;
+  const h=document.querySelector('.graph-wrap').clientHeight;
+  zg.selectAll('*').remove();
+  if(sim) sim.stop();
+
+  const ls=zg.append('g').selectAll('line').data(links).join('line')
+    .attr('class','link').attr('stroke',d=>NC[d.type]||'#555')
+    .attr('marker-end',d=>`url(#a-${d.type})`);
+
+  const ns=zg.append('g').selectAll('g').data(nodes).join('g').attr('class','node')
+    .call(d3.drag().on('start',(e,d)=>{ if(!e.active) sim.alphaTarget(.3).restart(); d.fx=d.x; d.fy=d.y; })
+      .on('drag',(e,d)=>{ d.fx=e.x; d.fy=e.y; })
+      .on('end',(e,d)=>{ if(!e.active) sim.alphaTarget(0); d.fx=null; d.fy=null; }))
+    .on('click',(e,d)=>{ e.stopPropagation(); selectNode(d,nodes,links); })
+    .on('mouseenter',(e,d)=>showTip(e,d)).on('mouseleave',hideTip);
+
+  ns.append('circle').attr('r',d=>NR[d.type]||14)
+    .attr('fill',d=>NC[d.type]+'22').attr('stroke',d=>NC[d.type])
+    .style('filter',d=>`drop-shadow(0 0 6px ${NC[d.type]}55)`);
+  ns.append('text').attr('y',0).attr('font-size',d=>Math.floor((NR[d.type]||14)*.85))
+    .attr('fill',d=>NC[d.type]).attr('text-anchor','middle').attr('dominant-baseline','central')
+    .text(d=>ICONS[d.type]||'●');
+  ns.append('text').attr('y',d=>(NR[d.type]||14)+12).attr('class','node-label')
+    .text(d=>d.label.length>18?d.label.slice(0,16)+'…':d.label);
+
+  sim=d3.forceSimulation(nodes)
+    .force('link',d3.forceLink(links).id(d=>d.id).distance(100).strength(.4))
+    .force('charge',d3.forceManyBody().strength(-280))
+    .force('center',d3.forceCenter(w/2,h/2))
+    .force('col',d3.forceCollide().radius(d=>(NR[d.type]||14)+24))
+    .on('tick',()=>{
+      ls.attr('x1',d=>d.source.x).attr('y1',d=>d.source.y)
+        .attr('x2',d=>{ const dx=d.target.x-d.source.x,dy=d.target.y-d.source.y,dist=Math.sqrt(dx*dx+dy*dy)||1,r=(NR[d.target.type]||14)+6; return d.target.x-(dx/dist)*r; })
+        .attr('y2',d=>{ const dx=d.target.x-d.source.x,dy=d.target.y-d.source.y,dist=Math.sqrt(dx*dx+dy*dy)||1,r=(NR[d.target.type]||14)+6; return d.target.y-(dy/dist)*r; });
+      ns.attr('transform',d=>`translate(${d.x},${d.y})`);
+    });
+
+  updateStats(nodes,links); updateLegend(view);
+  svg.on('click',()=>{ closePanel(); clearHl(); });
+  setTimeout(()=>applyFilters(),120);
+}
+
+// ══════════════════════════════════════════════════════
+// SELECTION
+// ══════════════════════════════════════════════════════
+function selectNode(d,nodes,links){
+  const conn=new Set([d.id]);
+  links.forEach(l=>{ if((l.source.id||l.source)===d.id) conn.add(l.target.id||l.target); if((l.target.id||l.target)===d.id) conn.add(l.source.id||l.source); });
+  zg.selectAll('.node circle')
+    .classed('selected',n=>n.id===d.id)
+    .style('filter',n=>conn.has(n.id)?`drop-shadow(0 0 10px ${NC[n.type]}aa)`:`drop-shadow(0 0 2px ${NC[n.type]}22)`)
+    .attr('fill',n=>conn.has(n.id)?NC[n.type]+'44':NC[n.type]+'11');
+  zg.selectAll('.link')
+    .classed('highlighted',l=>(l.source.id||l.source)===d.id||(l.target.id||l.target)===d.id)
+    .classed('dimmed',l=>(l.source.id||l.source)!==d.id&&(l.target.id||l.target)!==d.id);
+  showPanel(d,nodes,links,conn);
+}
+function clearHl(){
+  zg.selectAll('.node circle').classed('selected',false)
+    .style('filter',d=>`drop-shadow(0 0 6px ${NC[d.type]}55)`).attr('fill',d=>NC[d.type]+'22');
+  zg.selectAll('.link').classed('highlighted',false).classed('dimmed',false);
+}
+
+// ══════════════════════════════════════════════════════
+// DETAIL PANEL
+// ══════════════════════════════════════════════════════
+function showPanel(d,nodes,links,conn){
+  document.getElementById('detailPanel').classList.remove('hidden');
+  document.getElementById('emptyState').style.display='none';
+  document.getElementById('nodeDetail').style.display='flex';
+  const badge=document.getElementById('pBadge');
+  badge.textContent=TL[d.type]||d.type; badge.style.background=TB[d.type]||'#333'; badge.style.color=NC[d.type]||'#aaa';
+  document.getElementById('pTitle').textContent=d.label;
+  document.getElementById('pSub').textContent=d.data?.api_name||d.data?.id||d.id;
+  const body=document.getElementById('pBody'); body.innerHTML='';
+
+  if(d.type==='function'){
+    const fn=d.data;
+    body.innerHTML+=sec('Details',kv([['Type',fn.type],['Module',fn.module],...(fn.schedule?[['Schedule',fn.schedule]]:[]),]));
+    if(fn.description) body.innerHTML+=sec('Description',`<p style="font-size:12px;color:var(--text-muted);line-height:1.6">${fn.description}</p>`);
+    if(fn.fields_written?.length) body.innerHTML+=sec('Fields Written',tags(fn.fields_written,'w'));
+    if(fn.fields_read?.length)    body.innerHTML+=sec('Fields Read',tags(fn.fields_read,'r'));
+    const ovs=D.org_variables.filter(v=>v.used_in.includes(fn.id));
+    if(ovs.length) body.innerHTML+=sec('Org Variables Used',ovs.map(v=>`<div class="c-item"><div class="c-dot" style="background:var(--blueprint)"></div><span style="flex:1;font-family:monospace;font-size:10px;color:var(--blueprint)">${v.name}</span><span style="font-size:9px;color:var(--text-dim)">${v.value}</span></div>`).join(''));
+    if(fn.calls_webhook){ const wh=D.webhooks.find(w=>w.id===fn.calls_webhook); body.innerHTML+=sec('Webhook Called',kv([['Name',wh?.name||fn.calls_webhook],['Owner',wh?.owned_by||'—']])); }
+  } else if(d.type==='blueprint'){
+    const bp=d.data;
+    body.innerHTML+=sec('Module',`<div class="tag">${bp.module}</div>`);
+    if(bp.transitions?.length) body.innerHTML+=sec('Transitions',bp.transitions.map(tr=>`<div style="display:flex;align-items:center;gap:6px;font-size:11px;padding:5px 0;border-bottom:1px solid var(--border)"><span style="color:var(--text-muted)">${tr.from}</span><span style="color:var(--blueprint)">→</span><span>${tr.to}</span><span style="margin-left:auto;font-size:10px;color:var(--text-dim)">${tr.action}</span></div>`).join(''));
+    if(bp.fields_locked?.length) body.innerHTML+=sec('Locked Fields',tags(bp.fields_locked));
+    if(bp.triggers_function){ const fn=D.functions.find(f=>f.id===bp.triggers_function); body.innerHTML+=sec('Triggers Function',`<div class="tag" style="color:var(--function);border-color:rgba(167,139,250,.3);background:rgba(167,139,250,.08)">${fn?.name||bp.triggers_function}</div>`); }
+  } else if(d.type==='workflow'){
+    const wf=d.data;
+    body.innerHTML+=sec('Trigger',kv([['Event',wf.trigger?.event],['Field',wf.trigger?.field||'—']]));
+    if(wf.conditions?.length) body.innerHTML+=sec('Conditions',wf.conditions.map(c=>`<div class="tag" style="margin-bottom:4px">${c.field} ${c.op} "${c.value}"</div>`).join(''));
+    if(wf.actions?.length) body.innerHTML+=sec('Actions',wf.actions.map(a=>`<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--border);font-size:11px"><span style="color:var(--workflow);font-size:10px">▶</span><span style="color:var(--text-muted)">${a.type}</span><span style="margin-left:auto;font-family:monospace;font-size:10px">${a.field||a.target||a.value||''}</span></div>`).join(''));
+  } else if(d.type==='field'){
+    const fl=d.data;
+    body.innerHTML+=sec('Details',kv([['Module',fl.module],['API Name',fl.api_name]]));
+    const wrs=D.functions.filter(fn=>(fn.fields_written||[]).some(x=>x===fl.api_name||x===fl.name));
+    if(wrs.length) body.innerHTML+=sec(`Written By (${wrs.length})`,wrs.map(fn=>`<div class="c-item"><div class="c-dot" style="background:var(--function)"></div><span style="flex:1">${fn.name}</span><span style="font-size:10px;background:rgba(167,139,250,.1);padding:2px 5px;border-radius:3px;color:var(--function)">${fn.type}</span></div>`).join(''));
+    const wws=D.workflows.filter(wf=>(wf.actions||[]).some(a=>a.field===fl.api_name));
+    if(wws.length) body.innerHTML+=sec(`Updated By Workflows (${wws.length})`,wws.map(wf=>`<div class="c-item"><div class="c-dot" style="background:var(--workflow)"></div><span>${wf.name}</span></div>`).join(''));
+  } else if(d.type==='trigger'){
+    body.innerHTML+=sec('Trigger',kv([['Name',d.data?.name||d.label],...(d.data?.from?[['From',d.data.from],[' → To',d.data.to]]:[]),]));
+  } else if(d.type==='webhook'){
+    const wh=d.data;
+    body.innerHTML+=sec('Webhook',kv([['Name',wh.name],['Owner',wh.owned_by],['URL',wh.url_fragment]]));
+    const cl=D.functions.filter(fn=>fn.calls_webhook===wh.id);
+    if(cl.length) body.innerHTML+=sec('Called By',cl.map(fn=>`<div class="c-item"><div class="c-dot" style="background:var(--function)"></div><span>${fn.name}</span></div>`).join(''));
+  }
+
+  const con=nodes.filter(n=>conn.has(n.id)&&n.id!==d.id);
+  if(con.length) body.innerHTML+=sec(`Connections (${con.length})`,`<div class="c-list">${con.map(n=>`<div class="c-item" onclick="focusNode('${n.id}')"><div class="c-dot" style="background:${NC[n.type]}"></div><span style="flex:1">${n.label}</span><span style="font-size:9px;color:var(--text-muted);text-transform:uppercase">${n.type}</span></div>`).join('')}</div>`);
+}
+
+function sec(t,c){ return `<div class="p-section"><div class="p-section-title">${t}</div>${c}</div>`; }
+function kv(ps){ return `<div class="p-kv">${ps.filter(([,v])=>v).map(([k,v])=>`<span class="p-k">${k}</span><span class="p-v">${v}</span>`).join('')}</div>`; }
+function tags(a,cls=''){ return `<div class="tag-list">${a.map(t=>`<span class="tag ${cls}">${t}</span>`).join('')}</div>`; }
+function focusNode(id){ const n=allNodes.find(x=>x.id===id); if(n) selectNode(n,allNodes,allLinks); }
+function closePanel(){ document.getElementById('detailPanel').classList.add('hidden'); document.getElementById('emptyState').style.display='flex'; document.getElementById('nodeDetail').style.display='none'; clearHl(); }
+
+// ══════════════════════════════════════════════════════
+// STATS / LEGEND
+// ══════════════════════════════════════════════════════
+function updateStats(nodes,links){
+  const c={};
+  nodes.forEach(n=>c[n.type]=(c[n.type]||0)+1);
+  document.getElementById('statsBar').innerHTML=
+    Object.entries(c).map(([t,n])=>`<div class="stat"><div class="stat-dot" style="background:${NC[t]}"></div><span class="stat-num">${n}</span><span>${TL[t]||t}${n!==1?'s':''}</span></div>`).join('')+
+    `<div class="stat" style="margin-left:auto"><span class="stat-num">${links.length}</span><span>connections</span></div>`;
+}
+function updateLegend(view){
+  const m={all:['function','blueprint','workflow','field','trigger','webhook','module'],functions:['function','trigger','module','webhook'],fields:['function','field'],blueprints:['blueprint','trigger','function'],workflows:['workflow','field']}[view]||[];
+  document.getElementById('legend').innerHTML=`<div class="legend-title">Node Types</div>`+m.map(t=>`<div class="legend-item"><div class="legend-dot" style="background:${NC[t]}"></div><span>${TL[t]}</span></div>`).join('');
+}
+
+// ══════════════════════════════════════════════════════
+// TOOLTIP
+// ══════════════════════════════════════════════════════
+function showTip(e,d){
+  const sub={function:d.data?.type||'',field:d.data?.module||'',blueprint:d.data?.module||'',workflow:`Trigger: ${d.data?.trigger?.event||''}`,trigger:d.data?.from?`${d.data.from} → ${d.data.to}`:'',webhook:d.data?.owned_by||'',module:''};
+  const tt=document.getElementById('tooltip');
+  tt.innerHTML=`<strong>${d.label}</strong><span>${sub[d.type]||d.type}</span>`;
+  tt.classList.add('show');
+  const r=document.querySelector('.graph-wrap').getBoundingClientRect();
+  tt.style.left=(e.clientX-r.left+12)+'px'; tt.style.top=(e.clientY-r.top+12)+'px';
+}
+function hideTip(){ document.getElementById('tooltip').classList.remove('show'); }
+
+// ══════════════════════════════════════════════════════
+// VIEW / ZOOM
+// ══════════════════════════════════════════════════════
+function switchView(view,e){
+  curView=view;
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  e.target.classList.add('active');
+  closePanel(); render(view); resetZoom();
+}
+function zoomIn()  { svg.transition().call(zoom.scaleBy,1.3); }
+function zoomOut() { svg.transition().call(zoom.scaleBy,.77); }
+function resetZoom(){ svg.transition().duration(400).call(zoom.transform,d3.zoomIdentity); }
+
+// ══════════════════════════════════════════════════════
+// INIT
+// ══════════════════════════════════════════════════════
+// ══════════════════════════════════════════════════════
+// DATA LOADER
+// Tries to fetch viz_data.json from the same directory.
+// Falls back to DEMO_DATA if not found (standalone use).
+// ══════════════════════════════════════════════════════
+async function loadData(){
+  try {
+    const resp = await fetch('viz_data.json');
+    if(!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const raw = await resp.json();
+    D = {
+      functions:     raw.functions     || [],
+      fields:        raw.fields        || [],
+      blueprints:    raw.blueprints    || [],
+      workflows:     raw.workflows     || [],
+      webhooks:      raw.webhooks      || [],
+      org_variables: raw.org_variables || [],
+    };
+    if(raw.client){
+      const badge = document.querySelector('.client-badge');
+      if(badge) badge.textContent = raw.client.toUpperCase();
+    }
+    console.log(`[viz] Loaded viz_data.json — client:${raw.client||'?'} product:${raw.product||'?'}`);
+  } catch(e) {
+    console.warn('[viz] viz_data.json not found, using demo data.', e.message);
+    D = DEMO_DATA;
+  }
+}
+
+window.addEventListener('DOMContentLoaded', async ()=>{
+  await loadData();
+  initSVG(); initSidebar(); render('all');
+  setTimeout(()=>document.getElementById('detailPanel').classList.remove('hidden'),600);
+});
+window.addEventListener('resize',()=>{
+  if(sim){ const w=document.querySelector('.graph-wrap').clientWidth,h=document.querySelector('.graph-wrap').clientHeight; sim.force('center',d3.forceCenter(w/2,h/2)).alpha(.1).restart(); }
+});
+// Keyboard shortcut: S toggles sidebar
+document.addEventListener('keydown',e=>{ if(e.key==='s'&&!['INPUT','TEXTAREA'].includes(e.target.tagName)) toggleSidebar(); });
+</script>
+</body>
+</html>

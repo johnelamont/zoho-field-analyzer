@@ -246,10 +246,7 @@ def main():
         d = Path('config') / client
         d.mkdir(parents=True, exist_ok=True)
 
-        # Save cookie
-        (d / 'cookie.txt').write_text(cookie, encoding='utf-8')
-
-        # Save individual auth values
+        # Build credential values
         csrf = headers.get('x-zcsrf-token', '')
 
         # Get org_id from headers (try both CRM and Recruit header names)
@@ -257,41 +254,42 @@ def main():
 
         # If no org in headers, try to extract from URL
         if not org and url:
-            # Look for patterns like: org645207109 or crm/org{id}/ or recruit/org{id}/
             org_match = re.search(r'/org(\d+)/', url)
             if org_match:
                 org = org_match.group(1)
 
         static = headers.get('x-static-version', '')
 
-        (d / 'csrf_token.txt').write_text(csrf, encoding='utf-8')
-        (d / 'org_id.txt').write_text(org, encoding='utf-8')
+        # Build per-app YAML credential data
+        cred_data = {
+            'cookie': cookie,
+            'csrf_token': csrf,
+            'org_id': org,
+            'headers': {k: v for k, v in headers.items() if k.lower() != 'cookie'},
+        }
         if static:
-            (d / 'static_token.txt').write_text(static, encoding='utf-8')
-
-        # Save CRM domain if non-default (e.g., crmplus.zoho.com)
+            cred_data['static_token'] = static
         if crm_domain != 'crm.zoho.com':
-            (d / 'crm_domain.txt').write_text(crm_domain, encoding='utf-8')
-        elif (d / 'crm_domain.txt').exists():
-            (d / 'crm_domain.txt').unlink()  # Clean up if switching back to default
+            cred_data['crm_domain'] = crm_domain
 
-        # Save ALL headers as JSON (so zoho_client can replay them)
-        (d / 'headers.json').write_text(
-            json.dumps(headers, indent=2), encoding='utf-8'
-        )
-        
-        print(f"\nSaved to config/{client}/")
-        print(f"  cookie.txt: {len(cookie)} chars")
-        print(f"  csrf_token.txt: {len(csrf)} chars")
-        print(f"  org_id.txt: {len(org)} chars")
-        print(f"  headers.json: {len(headers)} headers")
+        # Write per-app YAML: config/<client>/<app>.yaml
+        import yaml
+        yaml_path = d / f'{product}.yaml'
+        with open(yaml_path, 'w', encoding='utf-8') as f:
+            yaml.dump(cred_data, f, default_flow_style=False, sort_keys=False)
+
+        print(f"\nSaved to config/{client}/{product}.yaml")
+        print(f"  cookie: {len(cookie)} chars")
+        print(f"  csrf_token: {len(csrf)} chars")
+        print(f"  org_id: {len(org)} chars")
+        print(f"  headers: {len(cred_data['headers'])} headers")
         if static:
-            print(f"  static_token.txt: {static}")
+            print(f"  static_token: {static}")
         if crm_domain != 'crm.zoho.com':
-            print(f"  crm_domain.txt: {crm_domain}")
+            print(f"  crm_domain: {crm_domain}")
 
-        extract_type = {'recruit': 'recruit_functions', 'flow': 'flow_functions', 'analytics': 'analytics_workspaces'}.get(product, 'functions')
-        print(f"\nNow run: python -m src.extractors.main --client {client} --extract {extract_type}")
+        meta_first = {'recruit': 'functions', 'flow': 'flows', 'analytics': 'workspaces'}.get(product, 'modules')
+        print(f"\nNow run: python extract.py --client {client} --app {product} --meta {meta_first}")
 
 
 if __name__ == '__main__':

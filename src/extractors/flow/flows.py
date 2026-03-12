@@ -62,7 +62,7 @@ class FlowFlowsExtractor(BaseExtractor):
         self.cooldown_duration = cooldown_config.get('duration', 120)  # 2 minutes default
 
     def get_extractor_name(self) -> str:
-        return "flow_flows"
+        return "flows"
 
     def get_all_flows(self) -> List[Dict[str, Any]]:
         """

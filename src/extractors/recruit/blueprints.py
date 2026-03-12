@@ -24,16 +24,16 @@ Rate limiting: Recruit uses the same rate limiting as CRM (~76 requests per 5-mi
 
 Usage:
   # Extract all blueprints (list + details only)
-  python -m src.extractors.main --client blades-recruit --extract recruit_blueprints
+  python -m src.extractors.main --client blades-recruit --extract blueprints
 
   # Extract with transition details
-  python -m src.extractors.main --client blades-recruit --extract recruit_blueprints --with-transitions
+  python -m src.extractors.main --client blades-recruit --extract blueprints --with-transitions
 
   # Active blueprints only
-  python -m src.extractors.main --client blades-recruit --extract recruit_blueprints --with-transitions --status active
+  python -m src.extractors.main --client blades-recruit --extract blueprints --with-transitions --status active
 
   # Inactive only
-  python -m src.extractors.main --client blades-recruit --extract recruit_blueprints --status inactive
+  python -m src.extractors.main --client blades-recruit --extract blueprints --status inactive
 """
 from pathlib import Path
 from typing import Dict, Any, List, Optional
@@ -65,7 +65,7 @@ class RecruitBlueprintsExtractor(BaseExtractor):
         """
         super().__init__(client, output_dir, client_name)
 
-        self.blueprints_dir = output_dir / 'recruit_blueprints'
+        self.blueprints_dir = output_dir / 'blueprints'
         self.blueprints_dir.mkdir(exist_ok=True)
         self.detail_dir = self.blueprints_dir / 'detail'
         self.detail_dir.mkdir(exist_ok=True)
@@ -149,7 +149,7 @@ class RecruitBlueprintsExtractor(BaseExtractor):
             return default
 
     def get_extractor_name(self) -> str:
-        return "recruit_blueprints"
+        return "blueprints"
 
     def extract(self) -> Dict[str, Any]:
         """
@@ -176,7 +176,7 @@ class RecruitBlueprintsExtractor(BaseExtractor):
         logger.info(f"Found {len(processes)} total blueprints")
 
         # Save raw list response
-        self.save_json(list_response, 'recruit_blueprints/blueprints_list.json')
+        self.save_json(list_response, 'blueprints/blueprints_list.json')
 
         # Step 2: Filter by status
         if self.status_filter:
@@ -225,7 +225,7 @@ class RecruitBlueprintsExtractor(BaseExtractor):
 
             # Save raw detail
             detail_filename = f"{self.sanitize_filename(bp_name)}_{bp_id}.json"
-            self.save_json(detail, f"recruit_blueprints/detail/{detail_filename}")
+            self.save_json(detail, f"blueprints/detail/{detail_filename}")
             self.stats['successful'] += 1
 
             # Build index entry
@@ -244,7 +244,7 @@ class RecruitBlueprintsExtractor(BaseExtractor):
                 'modified_by': process.get('ModifiedByDetails', {}),
                 'transition_count': len(transitions_meta),
                 'transitions': [],
-                'detail_file': f"recruit_blueprints/detail/{detail_filename}",
+                'detail_file': f"blueprints/detail/{detail_filename}",
             }
 
             # Step 4: Fetch transitions if requested
@@ -271,7 +271,7 @@ class RecruitBlueprintsExtractor(BaseExtractor):
                     t_filename = f"{self.sanitize_filename(t_name)}_{t_id}.json"
 
                     if t_detail:
-                        self.save_json(t_detail, f"recruit_blueprints/transitions/{t_filename}")
+                        self.save_json(t_detail, f"blueprints/transitions/{t_filename}")
                         total_transitions_fetched += 1
 
                         # Extract summary info for index
@@ -283,7 +283,7 @@ class RecruitBlueprintsExtractor(BaseExtractor):
                             'target_id': t_meta.get('TargetId', ''),
                             'is_global': t_meta.get('Global', False),
                             'standard_transition': t_meta.get('standardTransition', '0'),
-                            'file': f"recruit_blueprints/transitions/{t_filename}",
+                            'file': f"blueprints/transitions/{t_filename}",
                             'actions_summary': {
                                 'field_updates': len(actions.get('FieldUpdates', [])),
                                 'custom_functions': len(actions.get('CustomFunctions', [])),
@@ -324,7 +324,7 @@ class RecruitBlueprintsExtractor(BaseExtractor):
             'total_transitions_fetched': total_transitions_fetched,
             'blueprints': index_entries,
         }
-        self.save_json(index, 'recruit_blueprints/recruit_blueprints_index.json')
+        self.save_json(index, 'blueprints/blueprints_index.json')
 
         # Summary
         logger.info(f"\n{'='*60}")

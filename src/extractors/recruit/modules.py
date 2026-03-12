@@ -46,7 +46,7 @@ class RecruitModulesExtractor(BaseExtractor):
             rate_limit_config: Rate limiting configuration from YAML
         """
         super().__init__(client, output_dir, client_name)
-        self.modules_dir = output_dir / 'recruit_modules'
+        self.modules_dir = output_dir / 'modules'
         self.modules_dir.mkdir(exist_ok=True)
 
         # Get org_id from credentials if not provided
@@ -65,7 +65,7 @@ class RecruitModulesExtractor(BaseExtractor):
         self.base_delay = self.rate_limit_config.get('base_delay', 1.0)
 
     def get_extractor_name(self) -> str:
-        return "recruit_modules"
+        return "modules"
 
     def parse_module_list_html(self, html: str) -> List[Dict[str, str]]:
         """
@@ -365,7 +365,7 @@ class RecruitModulesExtractor(BaseExtractor):
                     if field_details:
                         # Save individual layout file (use display label for recognizable filenames)
                         filename = f"{self.sanitize_filename(display_label)}_{self.sanitize_filename(layout_name)}_{layout_id}.json"
-                        self.save_json(field_details, f"recruit_modules/{filename}")
+                        self.save_json(field_details, f"modules/{filename}")
 
                         module_layouts.append({
                             'layoutId': layout_id,
@@ -418,7 +418,7 @@ class RecruitModulesExtractor(BaseExtractor):
                 time.sleep(self.base_delay)
 
         # Save master index
-        self.save_json(all_modules_data, 'recruit_modules_index.json')
+        self.save_json(all_modules_data, 'modules_index.json')
 
         # Save failed log
         if failed_items:
@@ -436,7 +436,7 @@ def main():
     """Standalone execution for testing"""
     import sys
     print("This extractor should be run through the main extraction script")
-    print("Usage: python -m src.extractors.main --client CLIENT_NAME --extract recruit_modules")
+    print("Usage: python -m src.extractors.main --client CLIENT_NAME --extract modules")
     sys.exit(1)
 
 

@@ -28,11 +28,11 @@ class RecruitFunctionsExtractor(BaseExtractor):
 
     def __init__(self, client: ZohoAPIClient, output_dir: Path, client_name: str):
         super().__init__(client, output_dir, client_name)
-        self.functions_dir = output_dir / 'recruit_functions'
+        self.functions_dir = output_dir / 'functions'
         self.functions_dir.mkdir(exist_ok=True)
 
     def get_extractor_name(self) -> str:
-        return "recruit_functions"
+        return "functions"
 
     def get_all_functions(self) -> List[Dict[str, Any]]:
         """
@@ -180,7 +180,7 @@ class RecruitFunctionsExtractor(BaseExtractor):
 
                     # Save script to individual file
                     filename = f"{self.sanitize_filename(func_name)}_{func_id}.txt"
-                    self.save_text(full_content, f"recruit_functions/{filename}")
+                    self.save_text(full_content, f"functions/{filename}")
 
                     # Extract connections for the index
                     connections = self.extract_connections_from_response(source_data)
@@ -225,7 +225,7 @@ class RecruitFunctionsExtractor(BaseExtractor):
             time.sleep(0.5)
 
         # Save master index
-        self.save_json(all_functions_data, 'recruit_functions_index.json')
+        self.save_json(all_functions_data, 'functions_index.json')
 
         # Save failed log if any
         if failed_items:
@@ -243,7 +243,7 @@ def main():
     """Standalone execution for testing"""
     import sys
     print("This extractor should be run through the main extraction script")
-    print("Usage: python -m src.extractors.main --client CLIENT_NAME --extract recruit_functions")
+    print("Usage: python -m src.extractors.main --client CLIENT_NAME --extract functions")
     sys.exit(1)
 
 

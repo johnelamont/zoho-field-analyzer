@@ -44,7 +44,7 @@ class RecruitWorkflowsExtractor(BaseExtractor):
                  org_id: Optional[str] = None,
                  rate_limit_config: Optional[Dict[str, Any]] = None):
         super().__init__(client, output_dir, client_name)
-        self.workflows_dir = output_dir / 'recruit_workflows'
+        self.workflows_dir = output_dir / 'workflows'
         self.workflows_dir.mkdir(exist_ok=True)
 
         if org_id:
@@ -66,7 +66,7 @@ class RecruitWorkflowsExtractor(BaseExtractor):
         self.request_count = 0
 
     def get_extractor_name(self) -> str:
-        return "recruit_workflows"
+        return "workflows"
 
     # =========================================================================
     # Rate limiting
@@ -518,7 +518,7 @@ class RecruitWorkflowsExtractor(BaseExtractor):
 
         if not workflows:
             logger.warning("No workflows found")
-            self.save_json([], 'recruit_workflows_index.json')
+            self.save_json([], 'workflows_index.json')
             return {'workflows': [], 'module_map': module_map}
 
         # Step 2: Fetch and parse each rule detail
@@ -586,6 +586,6 @@ class RecruitWorkflowsExtractor(BaseExtractor):
                 for d in all_details
             ],
         }
-        self.save_json(index, 'recruit_workflows_index.json')
+        self.save_json(index, 'workflows_index.json')
 
         return index

@@ -92,22 +92,22 @@ PRODUCTS = {
     },
     'recruit': {
         'suffix': 'recruit',
-        'dirs': ['recruit_functions', 'recruit_modules', 'recruit_workflows', 'recruit_blueprints'],
-        'extract_cmd': 'recruit_functions recruit_modules recruit_workflows recruit_blueprints',
+        'dirs': ['modules', 'blueprints', 'workflows', 'functions'],
+        'extract_cmd': 'modules blueprints workflows functions',
         'extract_flags': '',
         'cred_domain': 'recruit.zoho.com',
     },
     'flow': {
         'suffix': 'flow',
-        'dirs': ['flow_functions', 'flow_flows'],
-        'extract_cmd': 'flow_functions flow_flows',
+        'dirs': ['flows', 'functions', 'connections'],
+        'extract_cmd': 'flows functions connections',
         'extract_flags': '',
         'cred_domain': 'flow.zoho.com',
     },
     'analytics': {
         'suffix': 'analytics',
-        'dirs': ['analytics_workspaces'],
-        'extract_cmd': 'analytics_workspaces',
+        'dirs': ['workspaces'],
+        'extract_cmd': 'workspaces',
         'extract_flags': '',
         'cred_domain': 'analytics.zoho.com',
     },
@@ -123,17 +123,18 @@ EXTRACTOR_MAP = {
         'functions': 'functions',
     },
     'recruit': {
-        'modules': 'recruit_modules',
-        'workflows': 'recruit_workflows',
-        'blueprints': 'recruit_blueprints',
-        'functions': 'recruit_functions',
+        'modules': 'modules',
+        'workflows': 'workflows',
+        'blueprints': 'blueprints',
+        'functions': 'functions',
     },
     'flow': {
-        'functions': 'flow_functions',
-        'flows': 'flow_flows',
+        'flows': 'flows',
+        'functions': 'functions',
+        'connections': 'connections',
     },
     'analytics': {
-        'workspaces': 'analytics_workspaces',
+        'workspaces': 'workspaces',
     },
 }
 
@@ -176,17 +177,19 @@ def scan_clients(root):
     """
     Scan project for all clients and their status.
 
+    Supports both new layout (config/<client>/<app>.yaml, data/<client>/raw/<app>/)
+    and legacy layout (config/<client-app>.yaml, data/<client-app>/raw/).
+
     Returns: {
         'blades': {
             'crm':     {'config': bool, 'dirs': {'modules': 15, ...}, 'output': bool},
-            'recruit': {'config': bool, 'dirs': {'recruit_functions': 23}},
+            'recruit': {'config': bool, 'dirs': {'modules': 23}},
             ...
         }
     }
     """
     data_dir = root / 'data'
     config_dir = root / 'config'
-    output_dir = root / 'output'
     clients = {}
 
     def ensure(base, product):
@@ -195,30 +198,70 @@ def scan_clients(root):
         if product not in clients[base]:
             clients[base][product] = {'config': False, 'dirs': {}, 'output': False}
 
-    # Scan config/*.yaml
+    # Scan config/ — new layout: config/<client>/<app>.yaml
     if config_dir.is_dir():
+        for client_dir in sorted(config_dir.iterdir()):
+            if client_dir.is_dir():
+                for yf in client_dir.glob('*.yaml'):
+                    app = yf.stem
+                    if app in KNOWN_APPS:
+                        ensure(client_dir.name, app)
+                        clients[client_dir.name][app]['config'] = True
+
+        # Legacy: config/<client-app>.yaml
         for yf in sorted(config_dir.glob('*.yaml')):
             if yf.stem == 'client_template':
                 continue
-            base, product = get_base_client(yf.stem)
-            ensure(base, product)
-            clients[base][product]['config'] = True
+            if yf.parent == config_dir:  # top-level YAML only
+                base, product = get_base_client(yf.stem)
+                ensure(base, product)
+                clients[base][product]['config'] = True
 
-    # Scan data/*/raw/
+    # Scan data/ — new layout: data/<client>/raw/<app>/<subdir>/
     if data_dir.is_dir():
         for d in sorted(data_dir.iterdir()):
             if not d.is_dir():
                 continue
             base, product = get_base_client(d.name)
-            ensure(base, product)
             raw = d / 'raw'
             if raw.is_dir():
+                # Check for new layout: raw/<app>/<subdir>/
+                for app_name in KNOWN_APPS:
+                    app_dir = raw / app_name
+                    if app_dir.is_dir():
+                        ensure(base, app_name)
+                        for subdir in app_dir.iterdir():
+                            if subdir.is_dir():
+                                count = sum(1 for f in subdir.iterdir() if f.is_file())
+                                clients[base][app_name]['dirs'][subdir.name] = count
+
+                # Legacy layout: raw/<subdir>/ (no app level)
                 for subdir in raw.iterdir():
-                    if subdir.is_dir():
+                    if subdir.is_dir() and subdir.name not in KNOWN_APPS:
+                        ensure(base, product)
                         count = sum(1 for f in subdir.iterdir() if f.is_file())
                         clients[base][product]['dirs'][subdir.name] = count
 
-    # Scan output/ for HTML reports
+    # Scan for HTML reports — new layout: data/<client>/output/
+    if data_dir.is_dir():
+        for d in sorted(data_dir.iterdir()):
+            if not d.is_dir():
+                continue
+            output = d / 'output'
+            if output.is_dir():
+                base = d.name
+                # CRM report in output/
+                if list(output.glob('*_field_analysis.html')):
+                    ensure(base, 'crm')
+                    clients[base]['crm']['output'] = True
+                # Recruit report in output/recruit/
+                recruit_out = output / 'recruit'
+                if recruit_out.is_dir() and list(recruit_out.glob('*_field_analysis.html')):
+                    ensure(base, 'recruit')
+                    clients[base]['recruit']['output'] = True
+
+    # Legacy: output/<client>/ and output/<client>-recruit/
+    output_dir = root / 'output'
     if output_dir.is_dir():
         for d in sorted(output_dir.iterdir()):
             if not d.is_dir():
@@ -289,8 +332,8 @@ def show_client_table(clients):
 
     # Legend
     print(f"\n  {DIM}CRM columns: modules/blueprints/workflows/functions")
-    print(f"  Recruit: recruit_functions/recruit_modules/recruit_workflows/recruit_blueprints")
-    print(f"  Flow: flow_functions/flow_flows")
+    print(f"  Recruit: modules/blueprints/workflows/functions")
+    print(f"  Flow: flows/functions/connections")
     print(f"  Numbers = file count. {GREEN}N{RESET} = extracted. {RED}--{RESET} = missing.{RESET}")
 
 
@@ -318,10 +361,10 @@ def show_client_detail(clients):
                 continue
 
             label = pname.upper()
-            print(f"\n    {BOLD}{label}{RESET} ({key})")
+            print(f"\n    {BOLD}{label}{RESET}")
 
             # Config
-            print(f"      Config:  {CHECK if has_config else MISSING}  {DIM}config/{key}.yaml{RESET}")
+            print(f"      Config:  {CHECK if has_config else MISSING}  {DIM}config/{base}/{pname}.yaml{RESET}")
 
             # Dirs
             missing_dirs = []
@@ -339,18 +382,18 @@ def show_client_detail(clients):
             # Report status
             if pname in ('crm', 'recruit'):
                 has_output = pdata.get('output', False) if pdata else False
-                out_key = base if pname == 'crm' else f"{base}-recruit"
-                print(f"      Report:                {CHECK if has_output else MISSING}  {DIM}output/{out_key}/{RESET}")
+                out_path = f"data/{base}/output/" if pname == 'crm' else f"data/{base}/output/recruit/"
+                print(f"      Report:                {CHECK if has_output else MISSING}  {DIM}{out_path}{RESET}")
 
-            # Next action (using new-style commands)
+            # Next action
             if not has_config:
-                print(f"\n      {YELLOW}Next -> python help.py {base} save_curl {pname}{RESET}")
+                print(f"\n      {YELLOW}Next -> python save_curl.py {base}{RESET}  {DIM}(paste {pname} cURL){RESET}")
             elif missing_dirs:
-                print(f"\n      {YELLOW}Next -> python help.py {base} extract {pname} --all{RESET}")
+                print(f"\n      {YELLOW}Next -> python extract.py --client {base} --app {pname} --meta all{RESET}")
             elif pname == 'crm' and not pdata.get('output', False):
-                print(f"\n      {YELLOW}Next -> python help.py {base} analyze crm{RESET}")
+                print(f"\n      {YELLOW}Next -> python analyze.py --client {base} --app crm{RESET}")
             elif pname == 'recruit' and not pdata.get('output', False):
-                print(f"\n      {DIM}Auto-generated when CRM analysis runs{RESET}")
+                print(f"\n      {YELLOW}Next -> python analyze.py --client {base} --app recruit{RESET}")
             else:
                 print(f"\n      {GREEN}Complete!{RESET}")
 
@@ -365,7 +408,7 @@ def show_client_detail(clients):
         if missing_products:
             print(f"\n    {DIM}Not yet set up:{RESET}")
             for pname, suffix, domain in missing_products:
-                print(f"      {pname}: {YELLOW}python help.py {base} save_curl {pname}{RESET}  {DIM}(creds from {domain}){RESET}")
+                print(f"      {pname}: {YELLOW}python save_curl.py {base}{RESET}  {DIM}(paste cURL from {domain}){RESET}")
 
     print()
 
@@ -456,18 +499,16 @@ def show_setup():
 {example("Flow credentials", "python help.py acme save_curl flow")}
 
   {DIM}These generate:{RESET}
-    python save_curl.py acme              {DIM}# CRM -> modules, workflows, blueprints, functions{RESET}
-    python save_curl.py acme-recruit      {DIM}# Recruit -> modules, workflows, blueprints, functions{RESET}
-    python save_curl.py acme-flow         {DIM}# Flow -> functions, flows{RESET}
+    python save_curl.py acme              {DIM}# paste cURL, app auto-detected from URL{RESET}
 
-  Credentials saved to: config/<client_key>.yaml
+  Credentials saved to: config/<client>/<app>.yaml
 """)
 
     print(section("Step 3: Test connection"))
     print(f"""
-{example("Test CRM", "python -m src.extractors.main --client acme --test")}
-{example("Test Recruit", "python -m src.extractors.main --client acme-recruit --test")}
-{example("Test Flow", "python -m src.extractors.main --client acme-flow --test")}
+{example("Test CRM", "python extract.py --client acme --app crm --meta modules")}
+{example("Test Recruit", "python extract.py --client acme --app recruit --meta functions")}
+{example("Test Flow", "python extract.py --client acme --app flow --meta connections")}
 """)
 
 
@@ -476,49 +517,45 @@ def show_extract():
 
     print(section("CRM"))
     print(f"""
-{example("All at once", "python help.py acme extract crm --all")}
+{example("All at once", "python extract.py --client acme --app crm --meta all")}
 
-{example("One at a time", "python help.py acme extract crm modules")}
-{cmd("python help.py acme extract crm workflows")}
-{cmd("python help.py acme extract crm blueprints")}
-{cmd("python help.py acme extract crm functions")}
-
-  {DIM}(App defaults to crm, so these are equivalent:){RESET}
-{cmd("python help.py acme extract modules")}
-{cmd("python help.py acme extract --all")}
+{example("One at a time", "python extract.py --client acme --app crm --meta modules")}
+{cmd("python extract.py --client acme --app crm --meta workflows")}
+{cmd("python extract.py --client acme --app crm --meta blueprints")}
+{cmd("python extract.py --client acme --app crm --meta functions")}
 """)
 
     print(section("Recruit"))
     print(f"""
-{example("Save creds first", "python help.py acme save_curl recruit")}
-{note("Copy as cURL from recruit.zoho.com DevTools")}
+{example("Save creds first", "python save_curl.py acme")}
+{note("Paste cURL from recruit.zoho.com — app auto-detected")}
 
-{example("Extract all", "python help.py acme extract recruit --all")}
-{example("Just functions", "python help.py acme extract recruit functions")}
-{example("Multiple types", "python help.py acme extract recruit modules workflows")}
+{example("Extract all", "python extract.py --client acme --app recruit --meta all")}
+{example("Just functions", "python extract.py --client acme --app recruit --meta functions")}
+{example("Multiple types", "python extract.py --client acme --app recruit --meta modules workflows")}
 """)
 
     print(section("Flow"))
     print(f"""
-{example("Save creds first", "python help.py acme save_curl flow")}
+{example("Save creds first", "python save_curl.py acme")}
 
-{example("Extract all", "python help.py acme extract flow --all")}
-{example("Just functions", "python help.py acme extract flow functions")}
+{example("Extract all", "python extract.py --client acme --app flow --meta all")}
+{example("Just connections", "python extract.py --client acme --app flow --meta connections")}
 """)
 
     print(section("Analytics"))
     print(f"""
-{example("Save creds first", "python help.py acme save_curl analytics")}
+{example("Save creds first", "python save_curl.py acme")}
 
-{example("Extract workspaces", "python help.py acme extract analytics workspaces")}
+{example("Extract workspaces", "python extract.py --client acme --app analytics --meta workspaces")}
 """)
 
     print(section("Blueprint options"))
     print(f"""
   {DIM}Add --with-transitions to any blueprint extraction:{RESET}
 
-{example("CRM blueprints", "python help.py acme extract crm blueprints --with-transitions")}
-{example("Recruit blueprints, active only", "python help.py acme extract recruit blueprints --with-transitions --status active")}
+{example("CRM blueprints", "python extract.py --client acme --app crm --meta blueprints --with-transitions")}
+{example("Recruit blueprints, active only", "python extract.py --client acme --app recruit --meta blueprints --with-transitions --status active")}
 """)
 
     print(section("Type reference by app"))
@@ -529,7 +566,7 @@ def show_extract():
              functions
   recruit    modules, workflows, blueprints,    recruit.zoho.com
              functions
-  flow       functions, flows                   flow.zoho.com
+  flow       flows, functions, connections       flow.zoho.com
   analytics  workspaces                         analytics.zoho.com
 """)
 
@@ -539,10 +576,9 @@ def show_analyze():
 
     print(section("Run analysis"))
     print(f"""
-{example("CRM analysis (auto-discovers Recruit/Flow)", "python help.py acme analyze crm")}
-
-  {DIM}Generates the underlying command:{RESET}
-    python -m src.analyzers.main data/acme/raw output/acme Acme
+{example("CRM analysis (auto-discovers Recruit/Flow)", "python analyze.py --client acme --app crm")}
+{example("Recruit only", "python analyze.py --client acme --app recruit")}
+{example("All apps", "python analyze.py --client acme --app all")}
 """)
 
     print(section("Auto-discovery"))
@@ -550,10 +586,10 @@ def show_analyze():
   The analyzer automatically finds sibling product data.
   {BOLD}No copying required.{RESET}
 
-  Given: data/acme/raw
+  Given: data/acme/raw/crm/
   Finds:
-    data/acme-flow/raw/flow_functions/         {DIM}-> analyzed with CRM{RESET}
-    data/acme-recruit/raw/                     {DIM}-> separate Recruit pipeline{RESET}
+    data/acme/raw/flow/functions/         {DIM}-> analyzed with CRM{RESET}
+    data/acme/raw/recruit/               {DIM}-> separate Recruit pipeline{RESET}
 
   {BOLD}CRM + Flow{RESET} share a report (Flow functions reference CRM fields).
   {BOLD}Recruit{RESET} gets its own independent report with its own fields.
@@ -568,7 +604,7 @@ def show_analyze():
   Phase 4    Analyze workflows          {DIM}criteria -> evaluations, updates -> writes{RESET}
   Phase 5    Analyze Deluge functions   {DIM}CRM + Flow (auto-discovered){RESET}
   Phase 6    Generate markdown/JSON     {DIM}per-module, per-field, AI export{RESET}
-  Phase 7    Build HTML report          {DIM}output/<client>/<client>_field_analysis.html{RESET}
+  Phase 7    Build HTML report          {DIM}data/<client>/output/<client>_field_analysis.html{RESET}
 
   {BOLD}Recruit Pipeline (auto-discovered, separate output):{RESET}
   Phase 1    Build Rosetta Stone        {DIM}recruit module field definitions{RESET}
@@ -577,7 +613,7 @@ def show_analyze():
   Phase 4    Analyze recruit workflows  {DIM}trigger fields, criteria, field updates{RESET}
   Phase 5    Analyze recruit functions  {DIM}Deluge reads, writes, evaluations{RESET}
   Phase 6    Generate markdown/JSON     {DIM}per-module, per-field, AI export{RESET}
-  Phase 7    Build HTML report          {DIM}output/<client>-recruit/<client>_recruit_field_analysis.html{RESET}
+  Phase 7    Build HTML report          {DIM}data/<client>/output/recruit/<client>_recruit_field_analysis.html{RESET}
 """)
 
     print(section("Field classification"))
@@ -602,7 +638,7 @@ def show_analyze():
 
     print(section("Output files"))
     print(f"""
-  {BOLD}output/<client>/{RESET}                        {DIM}CRM analysis{RESET}
+  {BOLD}data/<client>/output/{RESET}                   {DIM}CRM analysis{RESET}
     <client>_field_analysis.html   {DIM}Interactive CRM HTML report{RESET}
     field_analysis.json            {DIM}AI-readable export{RESET}
     rosetta_stone.json             {DIM}CRM field name mapping{RESET}
@@ -611,7 +647,7 @@ def show_analyze():
     *_synopsis.md                  {DIM}Per-module markdown{RESET}
     fields/                        {DIM}Per-field detail pages{RESET}
 
-  {BOLD}output/<client>-recruit/{RESET}                {DIM}Recruit analysis (auto-generated){RESET}
+  {BOLD}data/<client>/output/recruit/{RESET}            {DIM}Recruit analysis{RESET}
     <client>_recruit_field_analysis.html   {DIM}Interactive Recruit HTML report{RESET}
     field_analysis.json            {DIM}AI-readable export{RESET}
     rosetta_stone.json             {DIM}Recruit field name mapping{RESET}
@@ -627,42 +663,42 @@ def show_products():
 
     print(section("Supported Zoho products"))
     print(f"""
-  {BOLD}Product    Suffix       Credentials From          Types{RESET}
+  {BOLD}Product    App Key      Credentials From          Types{RESET}
   {'-' * 78}
-  CRM        (none)       crm.zoho.com              modules, workflows, blueprints, functions
-  Recruit    -recruit     recruit.zoho.com          modules, workflows, blueprints, functions
-  Flow       -flow        flow.zoho.com             functions, flows
-  Analytics  -analytics   analytics.zoho.com        workspaces
+  CRM        crm          crm.zoho.com              modules, workflows, blueprints, functions
+  Recruit    recruit      recruit.zoho.com          modules, workflows, blueprints, functions
+  Flow       flow         flow.zoho.com             flows, functions, connections
+  Analytics  analytics    analytics.zoho.com        workspaces
 """)
 
     print(section("Complete workflow for a new client"))
     print(f"""
   Replace 'acme' with your client name.
 
-  {BOLD}1. Save credentials:{RESET}
-{cmd("python help.py acme save_curl crm")}
-{cmd("python help.py acme save_curl recruit")}
-{cmd("python help.py acme save_curl flow")}
-{cmd("python help.py acme save_curl analytics")}
+  {BOLD}1. Save credentials (one per app, auto-detected):{RESET}
+{cmd("python save_curl.py acme")}      {DIM}# paste CRM cURL{RESET}
+{cmd("python save_curl.py acme")}      {DIM}# paste Recruit cURL{RESET}
+{cmd("python save_curl.py acme")}      {DIM}# paste Flow cURL{RESET}
+{cmd("python save_curl.py acme")}      {DIM}# paste Analytics cURL{RESET}
 
   {BOLD}2. Extract CRM:{RESET}
-{cmd("python help.py acme extract crm --all")}
+{cmd("python extract.py --client acme --app crm --meta all")}
 
   {BOLD}3. Extract Recruit:{RESET}
-{cmd("python help.py acme extract recruit --all")}
+{cmd("python extract.py --client acme --app recruit --meta all")}
 
   {BOLD}4. Extract Flow:{RESET}
-{cmd("python help.py acme extract flow --all")}
+{cmd("python extract.py --client acme --app flow --meta all")}
 
   {BOLD}5. Extract Analytics:{RESET}
-{cmd("python help.py acme extract analytics --all")}
+{cmd("python extract.py --client acme --app analytics --meta all")}
 
   {BOLD}6. Analyze (discovers everything automatically):{RESET}
-{cmd("python help.py acme analyze crm")}
+{cmd("python analyze.py --client acme --app all")}
 
   {DIM}Produces two reports:{RESET}
-    output/acme/acme_field_analysis.html             {DIM}CRM + Flow{RESET}
-    output/acme-recruit/acme_recruit_field_analysis.html  {DIM}Recruit (auto-generated){RESET}
+    data/acme/output/acme_field_analysis.html              {DIM}CRM + Flow{RESET}
+    data/acme/output/recruit/acme_recruit_field_analysis.html  {DIM}Recruit{RESET}
 """)
 
     print(section("Adding a future Zoho product"))
@@ -670,65 +706,64 @@ def show_products():
   To add Desk, Creator, etc.:
 
   1. Create extractor: src/extractors/desk/functions.py
-  2. Add to PRODUCT_SOURCES in src/analyzers/main.py:
-     {YELLOW}'desk': {{'suffix': 'desk', 'subdir': 'desk_functions', 'prefix': 'Desk Function'}},{RESET}
-  3. Add to PRODUCTS + EXTRACTOR_MAP in help.py
-  4. Save creds & extract:
-{cmd("python help.py acme save_curl desk")}
-{cmd("python help.py acme extract desk --all")}
-  5. Re-run analysis (auto-discovers the new product)
+  2. Add to APP_REGISTRY in extract.py
+  3. Add to PRODUCT_SOURCES in src/analyzers/main.py:
+     {YELLOW}'desk': {{'app': 'desk', 'subdir': 'functions', 'prefix': 'Desk Function'}},{RESET}
+  4. Add to PRODUCTS + EXTRACTOR_MAP in help.py
+  5. Save creds & extract:
+{cmd("python save_curl.py acme")}   {DIM}# paste desk cURL{RESET}
+{cmd("python extract.py --client acme --app desk --meta all")}
+  6. Re-run analysis (auto-discovers the new product)
 """)
 
 
 def show_data():
     print(heading("DATA DIRECTORY STRUCTURE"))
     print(f"""
-  {BOLD}Naming convention:{RESET}
-    <client>             CRM base         {DIM}blades{RESET}
-    <client>-recruit     Zoho Recruit      {DIM}blades-recruit{RESET}
-    <client>-flow        Zoho Flow         {DIM}blades-flow{RESET}
+  {BOLD}All data under one client root:{RESET}
 
   {BOLD}config/{RESET}
-    blades.yaml                      {DIM}CRM credentials{RESET}
-    blades-recruit.yaml              {DIM}Recruit credentials{RESET}
-    blades-flow.yaml                 {DIM}Flow credentials{RESET}
+    {BOLD}blades/{RESET}                          {DIM}One YAML per app{RESET}
+      crm.yaml                       {DIM}CRM credentials{RESET}
+      recruit.yaml                   {DIM}Recruit credentials{RESET}
+      flow.yaml                      {DIM}Flow credentials{RESET}
+      analytics.yaml                 {DIM}Analytics credentials{RESET}
 
   {BOLD}data/{RESET}
-    {BOLD}blades/{RESET}                          {DIM}CRM{RESET}
+    {BOLD}blades/{RESET}
       raw/
-        modules/                     {DIM}.json{RESET}
-        blueprints/                  {DIM}.json{RESET}
-        workflows/                   {DIM}.json{RESET}
-        functions/                   {DIM}.txt{RESET}
+        {BOLD}crm/{RESET}                         {DIM}CRM extraction{RESET}
+          modules/                   {DIM}.json{RESET}
+          blueprints/                {DIM}.json{RESET}
+          workflows/                 {DIM}.json{RESET}
+          functions/                 {DIM}.txt{RESET}
 
-    {BOLD}blades-recruit/{RESET}                  {DIM}Recruit{RESET}
-      raw/
-        recruit_functions/           {DIM}.txt Deluge functions{RESET}
-        recruit_modules/             {DIM}.json module field configs{RESET}
-        recruit_workflows/           {DIM}.json workflow rules{RESET}
-        recruit_blueprints/          {DIM}.json blueprint configs{RESET}
+        {BOLD}recruit/{RESET}                     {DIM}Recruit extraction{RESET}
+          modules/                   {DIM}.json module field configs{RESET}
+          blueprints/                {DIM}.json blueprint configs{RESET}
+          workflows/                 {DIM}.json workflow rules{RESET}
+          functions/                 {DIM}.txt Deluge functions{RESET}
 
-    {BOLD}blades-flow/{RESET}                     {DIM}Flow{RESET}
-      raw/
-        flow_functions/              {DIM}.txt Deluge functions{RESET}
-        flow_flows/                  {DIM}.json flow workflows{RESET}
+        {BOLD}flow/{RESET}                        {DIM}Flow extraction{RESET}
+          flows/                     {DIM}.json flow workflows{RESET}
+          functions/                 {DIM}.txt Deluge functions{RESET}
+          connections/               {DIM}.json connector configs{RESET}
 
-  {BOLD}output/{RESET}
-    {BOLD}blades/{RESET}                              {DIM}CRM report{RESET}
-      blades_field_analysis.html     {DIM}Main CRM deliverable{RESET}
-      field_analysis.json            {DIM}AI export{RESET}
-      rosetta_stone.json             {DIM}Name mapping{RESET}
-      analysis_summary.json          {DIM}Run stats{RESET}
-      *_synopsis.md                  {DIM}Per-module md{RESET}
-      fields/                        {DIM}Per-field md{RESET}
+        {BOLD}analytics/{RESET}                   {DIM}Analytics extraction{RESET}
+          workspaces/                {DIM}.json workspace configs{RESET}
 
-    {BOLD}blades-recruit/{RESET}                      {DIM}Recruit report (auto-generated){RESET}
-      blades_recruit_field_analysis.html  {DIM}Recruit deliverable{RESET}
-      field_analysis.json            {DIM}AI export{RESET}
-      rosetta_stone.json             {DIM}Name mapping{RESET}
-      analysis_summary.json          {DIM}Run stats{RESET}
-      *_synopsis.md                  {DIM}Per-module md{RESET}
-      fields/                        {DIM}Per-field md{RESET}
+      {BOLD}output/{RESET}                          {DIM}Analysis results{RESET}
+        blades_field_analysis.html   {DIM}CRM HTML report{RESET}
+        field_analysis.json          {DIM}AI export{RESET}
+        rosetta_stone.json           {DIM}Name mapping{RESET}
+        analysis_summary.json        {DIM}Run stats{RESET}
+        *_synopsis.md                {DIM}Per-module md{RESET}
+        fields/                      {DIM}Per-field md{RESET}
+
+        {BOLD}recruit/{RESET}                     {DIM}Recruit analysis{RESET}
+          blades_recruit_field_analysis.html  {DIM}Recruit HTML report{RESET}
+          field_analysis.json        {DIM}AI export{RESET}
+          rosetta_stone.json         {DIM}Name mapping{RESET}
 """)
 
 
@@ -746,20 +781,33 @@ def show_all(root, clients):
 # Targeted command dispatch
 # =====================================================
 
-def _dir_status(root, ck, dirname):
-    """Check a data directory and return (count, status_str)."""
-    path = root / 'data' / ck / 'raw' / dirname
-    if not path.exists():
-        return -1, MISSING
-    count = sum(1 for f in path.iterdir() if f.is_file())
-    if count == 0:
-        return 0, f"{RED}empty{RESET}"
-    return count, f"{GREEN}{count} files{RESET}"
+def _dir_status(root, base, app, dirname):
+    """Check a data directory and return (count, status_str).
+
+    Tries new layout (data/<base>/raw/<app>/<dirname>) then legacy.
+    """
+    # New layout
+    path = root / 'data' / base / 'raw' / app / dirname
+    if path.exists():
+        count = sum(1 for f in path.iterdir() if f.is_file())
+        if count == 0:
+            return 0, f"{RED}empty{RESET}"
+        return count, f"{GREEN}{count} files{RESET}"
+
+    # Legacy layout
+    ck = client_key(base, app)
+    legacy = root / 'data' / ck / 'raw' / dirname
+    if legacy.exists():
+        count = sum(1 for f in legacy.iterdir() if f.is_file())
+        if count == 0:
+            return 0, f"{RED}empty{RESET}"
+        return count, f"{GREEN}{count} files{RESET}"
+
+    return -1, MISSING
 
 
 def do_save_curl(base, app, root):
     """Show save_curl command for a client + app."""
-    ck = client_key(base, app)
     domain = PRODUCTS[app]['cred_domain']
     pmap = EXTRACTOR_MAP.get(app, {})
     covers = ', '.join(pmap.keys())
@@ -767,23 +815,23 @@ def do_save_curl(base, app, root):
     print(f"\n  {BOLD}Save credentials: {base} / {app.upper()}{RESET}")
     print(f"  {DIM}Covers all {app.upper()} types: {covers}{RESET}")
 
-    config_path = root / 'config' / f'{ck}.yaml'
+    config_path = root / 'config' / base / f'{app}.yaml'
     config_ok = config_path.exists()
-    print(f"  Config:  {CHECK if config_ok else MISSING}  {DIM}config/{ck}.yaml{RESET}")
+    print(f"  Config:  {CHECK if config_ok else MISSING}  {DIM}config/{base}/{app}.yaml{RESET}")
 
     print(f"\n  {BOLD}Command:{RESET}")
-    print(f"  {YELLOW}python save_curl.py {ck}{RESET}")
+    print(f"  {YELLOW}python save_curl.py {base}{RESET}")
     print(f"\n  {DIM}Capture cURL from {domain} -> DevTools -> Network -> Copy as cURL{RESET}")
+    print(f"  {DIM}App is auto-detected from URL domain{RESET}")
 
     # Test command
     print(f"\n  {BOLD}Test connection:{RESET}")
-    print(f"  {YELLOW}python -m src.extractors.main --client {ck} --test{RESET}")
+    print(f"  {YELLOW}python extract.py --client {base} --app {app} --meta {list(pmap.keys())[0]}{RESET}")
     print()
 
 
 def do_extract(base, app, meta_types, extra_flags, root):
     """Show extraction command for client + app + specific types."""
-    ck = client_key(base, app)
     pmap = EXTRACTOR_MAP.get(app, {})
 
     if not pmap:
@@ -811,23 +859,21 @@ def do_extract(base, app, meta_types, extra_flags, root):
     print(f"\n  {BOLD}Extract: {base} / {app.upper()} / {', '.join(selected)}{RESET}")
 
     # Config status
-    config_path = root / 'config' / f'{ck}.yaml'
+    config_path = root / 'config' / base / f'{app}.yaml'
     config_ok = config_path.exists()
-    print(f"  Config:  {CHECK if config_ok else MISSING}  {DIM}config/{ck}.yaml{RESET}")
+    print(f"  Config:  {CHECK if config_ok else MISSING}  {DIM}config/{base}/{app}.yaml{RESET}")
 
     # Data dir status
     print()
-    extractor_names = []
     for typ in selected:
         ename = pmap[typ]
-        extractor_names.append(ename)
-        count, status = _dir_status(root, ck, ename)
+        count, status = _dir_status(root, base, app, ename)
         print(f"  {ename + ':':<28} {status}")
 
     # Build command
-    extract_list = ' '.join(extractor_names)
+    meta_list = ' '.join(selected) if selected != list(pmap.keys()) else 'all'
     flags = ' '.join(extra_flags) if extra_flags else ''
-    cmd_str = f"python -m src.extractors.main --client {ck} --extract {extract_list}"
+    cmd_str = f"python extract.py --client {base} --app {app} --meta {meta_list}"
     if flags:
         cmd_str += f" {flags}"
 
@@ -837,7 +883,7 @@ def do_extract(base, app, meta_types, extra_flags, root):
     if not config_ok:
         domain = PRODUCTS[app]['cred_domain']
         print(f"\n  {YELLOW}First, save credentials:{RESET}")
-        print(f"  {YELLOW}python save_curl.py {ck}{RESET}  {DIM}(from {domain}){RESET}")
+        print(f"  {YELLOW}python save_curl.py {base}{RESET}  {DIM}(from {domain}){RESET}")
 
     print()
 
@@ -849,48 +895,35 @@ def do_analyze(base, app, root):
         print(f"  {YELLOW}python help.py {base} analyze crm{RESET}\n")
         return
 
-    ck = client_key(base, app)
-    display_name = base.title()
-
     print(f"\n  {BOLD}Analyze: {base} / {app.upper()}{RESET}")
-
-    if app == 'crm':
-        data_key = base
-        out_key = base
-    else:
-        data_key = ck
-        out_key = ck
 
     # Required data status
     required_dirs = EXTRACTOR_MAP.get(app, {})
     print(f"\n  {BOLD}Required data:{RESET}")
     all_ok = True
     for typ, dirname in required_dirs.items():
-        count, status = _dir_status(root, data_key, dirname)
+        count, status = _dir_status(root, base, app, dirname)
         print(f"    {dirname + ':':<28} {status}")
         if count <= 0:
             all_ok = False
 
-    # Report status
-    out_path = root / 'output' / out_key
+    # Report status — check new layout then legacy
+    out_path = root / 'data' / base / 'output'
+    if app == 'recruit':
+        out_path = out_path / 'recruit'
     reports = list(out_path.glob('*_field_analysis.html')) if out_path.exists() else []
     if reports:
         report_name = reports[0].name
-        print(f"\n  Report: {CHECK}  {DIM}output/{out_key}/{report_name}{RESET}")
+        rel_path = out_path.relative_to(root)
+        print(f"\n  Report: {CHECK}  {DIM}{rel_path}/{report_name}{RESET}")
     else:
-        print(f"\n  Report: {MISSING}  {DIM}output/{out_key}/{RESET}")
+        print(f"\n  Report: {MISSING}")
 
     # Command
+    print(f"\n  {BOLD}Command:{RESET}")
+    print(f"  {YELLOW}python analyze.py --client {base} --app {app}{RESET}")
     if app == 'crm':
-        print(f"\n  {BOLD}Command:{RESET}")
-        print(f"  {YELLOW}python -m src.analyzers.main data/{data_key}/raw output/{out_key} {display_name}{RESET}")
-        recruit_raw = root / 'data' / f'{base}-recruit' / 'raw'
-        if recruit_raw.exists():
-            print(f"  {DIM}(Recruit analysis will auto-run -> output/{base}-recruit/){RESET}")
-    elif app == 'recruit':
-        print(f"\n  {BOLD}Command:{RESET}")
-        print(f"  {YELLOW}python -m src.analyzers.main data/{data_key}/raw output/{out_key} {display_name}-Recruit{RESET}")
-        print(f"  {DIM}(Or just run CRM analysis — Recruit auto-discovers){RESET}")
+        print(f"  {DIM}(Recruit auto-discovered if data exists){RESET}")
 
     if not all_ok:
         print(f"\n  {YELLOW}Some data is missing. Run extraction first:{RESET}")

@@ -1,0 +1,16 @@
+curl 'https://flow.zoho.com/rest/flows/' \
+  -H 'accept: application/json, text/javascript, */*; q=0.01' \
+  -H 'accept-language: en-US,en;q=0.9' \
+  -H 'content-type: application/x-www-form-urlencoded; charset=UTF-8' \
+  -b 'siq1.zohocares-_zldp=dMx6e5HtWrUZSeh0KYo1PkpuK3Pu4umcLOBvPNn%2F51ZzufRaWx3kUrdiKz3qydoWsDi4zqR4WOE%3D; siq1.zohocares-_uuid=74634d19-bae2-41ef-93ca-f68ef2c2cbba_b808; zps-tgr-dts=sc%3D2-expAppOnNewSession%3D%5B%5D-pc%3D1-sesst%3D1772828722691; __Secure-iamsdt=0.EnQSMApv55xfPuFFZLZVam1SQuSnoZHULZJ4VL3ZdGyLzvMBIX1Jz7tuWsnVKVaiI8BXhBpAYDwyAxY1mNbrbdD90em91JRkx6QkCvG_fSlCoXodTK6oB308c0U-qTyrAZiIhalRqzoJRcAfkZEcDsAUFS1i2w; _iamadt=0a6fe79c5f3ee14564b6556a6d5242e4a7a191d42d927854bdd9746c8bcef301217d49cfbb6e5ac9d52956a223c05784; _iambdt=603c3203163598d6eb6dd0fdd1e9bdd49464c7a4240af1bf7d2942a17a1d4caea8077d3c73453ea93cab01988885a951ab3a0945c01f91911c0ec014152d62db; wms-tkp-token=890647077-090026ba-f60d7da72dd89feb56f4cd8622424a96; zalb_9444ce7cc2=f40a9f1155562fd1252f2b2775130544; zipccn=4b243a46ea6d48a6dccf2e1c8fdd8245806c9041c4de6619acf838592f4694e5d04ce47f0ef2f305702c88cc1f58e5c36c1f9a580bc5b653ec8094657578b68f; zalb_zid=899385535; _zxor="https://one.zoho.com"; JSESSIONID=D8556867EC312FE2E9802857396452C8; com_chat_owner=1773337507727; com_avcliq_owner=1773337507727' \
+  -H 'priority: u=1, i' \
+  -H 'referer: https://flow.zoho.com/' \
+  -H 'scope: 899385535' \
+  -H 'sec-ch-ua: "Not:A-Brand";v="99", "Microsoft Edge";v="145", "Chromium";v="145"' \
+  -H 'sec-ch-ua-mobile: ?0' \
+  -H 'sec-ch-ua-platform: "Windows"' \
+  -H 'sec-fetch-dest: empty' \
+  -H 'sec-fetch-mode: cors' \
+  -H 'sec-fetch-site: same-origin' \
+  -H 'user-agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 Edg/145.0.0.0' \
+  -H 'x-requested-with: XMLHttpRequest'

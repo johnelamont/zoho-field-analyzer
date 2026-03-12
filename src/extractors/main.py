@@ -415,4 +415,8 @@ Examples:
 
 
 if __name__ == '__main__':
+    print("NOTE: This entry point is deprecated. Use extract.py instead:")
+    print("  python extract.py --client blades --app crm --meta all")
+    print("  python extract.py --client blades --app flow --meta connections")
+    print()
     main()

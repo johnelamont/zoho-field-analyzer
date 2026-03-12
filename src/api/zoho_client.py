@@ -334,20 +334,61 @@ class _SessionCompat:
         return self._client.post(url, data=data, json_data=json)
 
 
-def load_credentials(client_name: str, config_dir: Path = None) -> Dict[str, str]:
+def _load_from_app_yaml(yaml_file: Path) -> Dict[str, str]:
+    """Load credentials from per-app YAML file (config/<client>/<app>.yaml)."""
+    import yaml
+    with open(yaml_file, encoding='utf-8') as f:
+        data = yaml.safe_load(f)
+
+    creds = {
+        'cookie': data['cookie'],
+        'csrf_token': data['csrf_token'],
+        'org_id': str(data['org_id']),
+    }
+    if data.get('static_token'):
+        creds['static_token'] = data['static_token']
+    if data.get('headers'):
+        creds['all_headers'] = data['headers']
+    if data.get('crm_domain'):
+        creds['crm_domain'] = data['crm_domain']
+    if data.get('rate_limiting'):
+        creds['rate_limiting'] = data['rate_limiting']
+
+    logger.info(f"Loaded credentials from: {yaml_file}")
+    logger.info(f"  cookie: {len(creds['cookie'])} chars")
+    if creds.get('all_headers'):
+        logger.info(f"  headers: {len(creds['all_headers'])} headers")
+
+    return creds
+
+
+def load_credentials(client_name: str, config_dir: Path = None,
+                     app: str = None) -> Dict[str, str]:
     """
-    Load credentials from plain text files.
-    Falls back to YAML if text files don't exist.
+    Load credentials.
+
+    Resolution order:
+      1. config/<client>/<app>.yaml        (new per-app YAML)
+      2. config/<client>/cookie.txt        (legacy text files)
+      3. config/<client>-<app>/cookie.txt  (legacy product-suffixed client)
+      4. config/<client>.yaml              (legacy monolithic YAML)
     """
     if config_dir is None:
         config_dir = Path('config')
-    
+
+    # 1. New layout: config/<client>/<app>.yaml
+    if app:
+        yaml_file = config_dir / client_name / f'{app}.yaml'
+        if yaml_file.exists():
+            return _load_from_app_yaml(yaml_file)
+
+    # 2. Legacy text files: config/<client>/cookie.txt
     creds_dir = config_dir / client_name
     cookie_file = creds_dir / 'cookie.txt'
-    
+
     if cookie_file.exists():
         logger.info(f"Loading credentials from: {creds_dir}/")
-        
+
         creds = {}
         for key, filename, required in [
             ('cookie', 'cookie.txt', True),
@@ -367,7 +408,7 @@ def load_credentials(client_name: str, config_dir: Path = None) -> Dict[str, str
                 logger.info(f"  {filename}: {len(value)} chars")
             elif required:
                 raise FileNotFoundError(f"Missing: {filepath}")
-        
+
         # Load all headers if available (saved by save_curl.py)
         headers_file = creds_dir / 'headers.json'
         if headers_file.exists():
@@ -383,17 +424,26 @@ def load_credentials(client_name: str, config_dir: Path = None) -> Dict[str, str
             logger.info(f"  crm_domain.txt: {creds['crm_domain']}")
 
         return creds
-    
-    # Fall back to YAML
+
+    # 3. Legacy product-suffixed client: config/<client>-<app>/cookie.txt
+    if app and app != 'crm':
+        legacy_name = f"{client_name}-{app}"
+        legacy_dir = config_dir / legacy_name
+        legacy_cookie = legacy_dir / 'cookie.txt'
+        if legacy_cookie.exists():
+            logger.info(f"Loading credentials from legacy path: {legacy_dir}/")
+            return load_credentials(legacy_name, config_dir)
+
+    # 4. Fall back to monolithic YAML
     yaml_file = config_dir / f'{client_name}.yaml'
     if yaml_file.exists():
         logger.info(f"Loading credentials from YAML: {yaml_file}")
-        logger.warning("YAML is deprecated for credentials -- use text files")
-        
+        logger.warning("Monolithic YAML is deprecated -- use per-app YAML")
+
         import yaml
-        with open(yaml_file) as f:
+        with open(yaml_file, encoding='utf-8') as f:
             config = yaml.safe_load(f)
-        
+
         zoho_creds = config.get('zoho_credentials', {})
         return {
             'cookie': zoho_creds.get('cookie', ''),
@@ -401,11 +451,11 @@ def load_credentials(client_name: str, config_dir: Path = None) -> Dict[str, str
             'org_id': str(zoho_creds.get('org_id', '')),
             'static_token': zoho_creds.get('static_token'),
         }
-    
+
     raise FileNotFoundError(
-        f"No credentials for '{client_name}'.\n"
+        f"No credentials for '{client_name}' (app={app}).\n"
         f"Run: python save_curl.py {client_name}\n"
-        f"Or create: {creds_dir}/cookie.txt"
+        f"Or create: config/{client_name}/{app or 'crm'}.yaml"
     )
 
 
