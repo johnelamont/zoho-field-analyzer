@@ -80,3 +80,5 @@ config/mrtarget/static_token.txt
 config/mrtarget/org_id.txt
 config/mrtarget/headers.json
 curl.txt
+SchedulesExtractionDirections.json
+AssignmentRuleExtractionTemplate.json

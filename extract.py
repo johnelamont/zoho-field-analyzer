@@ -20,6 +20,9 @@ from src.extractors.functions import FunctionsExtractor
 from src.extractors.workflows import WorkflowsExtractor
 from src.extractors.blueprints import BlueprintsExtractor
 from src.extractors.modules import ModulesExtractor
+from src.extractors.cadences import CadencesExtractor
+from src.extractors.schedules import SchedulesExtractor
+from src.extractors.assignment_rules import AssignmentRulesExtractor
 from src.extractors.recruit.functions import RecruitFunctionsExtractor
 from src.extractors.recruit.modules import RecruitModulesExtractor
 from src.extractors.recruit.workflows import RecruitWorkflowsExtractor
@@ -38,6 +41,9 @@ APP_REGISTRY = {
         'blueprints': BlueprintsExtractor,
         'workflows': WorkflowsExtractor,
         'functions': FunctionsExtractor,
+        'cadences': CadencesExtractor,
+        'schedules': SchedulesExtractor,
+        'assignment_rules': AssignmentRulesExtractor,
     },
     'recruit': {
         'modules': RecruitModulesExtractor,

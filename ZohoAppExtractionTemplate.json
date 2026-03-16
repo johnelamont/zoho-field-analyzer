@@ -5,6 +5,8 @@
     "topic": "Short name for this extraction group (e.g. 'Cadences', 'Workflows', 'Connections')",
     "zoho_app": "Target app: 'crm' | 'recruit' | 'flow' | 'books' | 'inventory'",
     "output_dir": "Relative path under data/<client>/ where raw files land (e.g. 'data/{client}-crm/raw/')",
+	"extract.py registration":"new meta_type",
+	"generate_index_file":"yes"
 
     "extracts": [
         {
@@ -40,13 +42,12 @@
                 ]
             },
 
-            "leads_to_detail_calls": {
-                "enabled": false,
-                "detail_endpoint_template": "URL with {id} placeholder, e.g. 'https://crm.zoho.com/crm/v9/settings/custom_views/{id}?module={module}'",
-                "id_field_from_parent": "Field path in parent record that supplies the ID (e.g. 'custom_view.id')",
-                "extra_params_from_parent": ["Any other fields from the parent record needed to construct the detail URL, e.g. 'module.api_name'"],
-                "detail_response_file_pattern": "Naming pattern for per-record files (e.g. 'custom_view_{id}.json')"
-            },
+"detail_endpoint": {
+    "exists": true,
+    "url_template": "https://crm.zoho.com/crm/v9/settings/custom_views/{id}?module={module}",
+    "id_source": "custom_view.id",
+    "output_file_pattern": "custom_view_{id}.json"
+}
 
             "known_gotchas": [
                 "Document any observed anomalies, e.g. 'draft_cadence is null for published cadences with no pending draft'",

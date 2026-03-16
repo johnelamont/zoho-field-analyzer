@@ -85,8 +85,8 @@ def example(desc, command):
 PRODUCTS = {
     'crm': {
         'suffix': None,
-        'dirs': ['modules', 'blueprints', 'workflows', 'functions'],
-        'extract_cmd': 'modules workflows blueprints functions',
+        'dirs': ['modules', 'blueprints', 'workflows', 'functions', 'cadences_and_views', 'Schedules', 'assignment_rules'],
+        'extract_cmd': 'modules workflows blueprints functions cadences schedules assignment_rules',
         'extract_flags': '',
         'cred_domain': 'crm.zoho.com',
     },
@@ -121,6 +121,9 @@ EXTRACTOR_MAP = {
         'workflows': 'workflows',
         'blueprints': 'blueprints',
         'functions': 'functions',
+        'cadences': 'cadences',
+        'schedules': 'schedules',
+        'assignment_rules': 'assignment_rules',
     },
     'recruit': {
         'modules': 'modules',
@@ -331,7 +334,7 @@ def show_client_table(clients):
         print(''.join(parts))
 
     # Legend
-    print(f"\n  {DIM}CRM columns: modules/blueprints/workflows/functions")
+    print(f"\n  {DIM}CRM columns: modules/blueprints/workflows/functions/cadences/schedules/assignment_rules")
     print(f"  Recruit: modules/blueprints/workflows/functions")
     print(f"  Flow: flows/functions/connections")
     print(f"  Numbers = file count. {GREEN}N{RESET} = extracted. {RED}--{RESET} = missing.{RESET}")
@@ -563,7 +566,8 @@ def show_extract():
   {BOLD}App        Available Types                    Creds From{RESET}
   {'-' * 70}
   crm        modules, workflows, blueprints,    crm.zoho.com
-             functions
+             functions, cadences, schedules,
+             assignment_rules
   recruit    modules, workflows, blueprints,    recruit.zoho.com
              functions
   flow       flows, functions, connections       flow.zoho.com
@@ -665,7 +669,8 @@ def show_products():
     print(f"""
   {BOLD}Product    App Key      Credentials From          Types{RESET}
   {'-' * 78}
-  CRM        crm          crm.zoho.com              modules, workflows, blueprints, functions
+  CRM        crm          crm.zoho.com              modules, workflows, blueprints, functions,
+                                                    cadences, schedules, assignment_rules
   Recruit    recruit      recruit.zoho.com          modules, workflows, blueprints, functions
   Flow       flow         flow.zoho.com             flows, functions, connections
   Analytics  analytics    analytics.zoho.com        workspaces
