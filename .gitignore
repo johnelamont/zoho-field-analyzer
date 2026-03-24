@@ -82,3 +82,5 @@ config/mrtarget/headers.json
 curl.txt
 SchedulesExtractionDirections.json
 AssignmentRuleExtractionTemplate.json
+ZohoAppExtractionModuleLayouts.json
+ZohoAppExtractionBooksFunctions.json

@@ -31,6 +31,8 @@ from src.extractors.flow.functions import FlowFunctionsExtractor
 from src.extractors.flow.flows import FlowFlowsExtractor
 from src.extractors.flow.connections import FlowConnectionsExtractor
 from src.extractors.analytics.workspaces import AnalyticsWorkspacesExtractor
+from src.extractors.books.workflows import BooksWorkflowsExtractor
+from src.extractors.books.functions import BooksFunctionsExtractor
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +61,10 @@ APP_REGISTRY = {
     'analytics': {
         'workspaces': AnalyticsWorkspacesExtractor,
     },
+    'books': {
+        'workflows': BooksWorkflowsExtractor,
+        'functions': BooksFunctionsExtractor,
+    },
 }
 
 # Connection test URLs per app
@@ -67,6 +73,7 @@ TEST_URLS = {
     'recruit': 'https://recruit.zoho.com/recruit/v2/settings/functions?type=org&start=1&limit=1',
     'flow': 'https://flow.zoho.com/rest/flow-deluge-functions/',
     'analytics': 'https://analytics.zoho.com/reportsapi/HOMEPAGEINFO',
+    'books': 'https://books.zoho.com/api/v3/settings/workflows?page=1&per_page=1&filter_by=Entity.All%2CStatus.All&organization_id={org_id}',
 }
 
 # Meta types that skip connection test (HTML endpoints with different auth)
@@ -81,6 +88,7 @@ PRODUCT_DOMAINS = {
     'recruit': 'recruit.zoho.com',
     'flow': 'flow.zoho.com',
     'analytics': 'analytics.zoho.com',
+    'books': 'books.zoho.com',
 }
 
 
@@ -133,6 +141,13 @@ def build_extractor(extractor_class, client, output_dir, client_name, creds, arg
         return extractor_class(
             client, output_dir, client_name,
             rate_limit_config=creds.get('rate_limiting', {}),
+        )
+
+    # Books extractors — need org_id
+    if extractor_class in (BooksWorkflowsExtractor, BooksFunctionsExtractor):
+        return extractor_class(
+            client, output_dir, client_name,
+            org_id=creds['org_id'],
         )
 
     # Default: (client, output_dir, client_name)
@@ -215,7 +230,8 @@ Examples:
     # Connection test (skip for HTML-auth metas)
     skip_test = all((args.app, m) in SKIP_TEST_METAS for m in meta_types)
     if not skip_test:
-        test_url = TEST_URLS.get(args.app, '').format(crm_domain=client.crm_domain)
+        test_url = TEST_URLS.get(args.app, '').format(
+            crm_domain=client.crm_domain, org_id=creds['org_id'])
         domain = PRODUCT_DOMAINS.get(args.app, client.crm_domain)
         if args.app == 'crm' and client.crm_domain != 'crm.zoho.com':
             domain = client.crm_domain

@@ -88,6 +88,32 @@ class ModulesExtractor(BaseExtractor):
             logger.warning(f"Exception getting fields for {module_api_name}: {e}")
             return None
     
+    def get_module_layouts(self, module_api_name: str) -> Dict[str, Any]:
+        """
+        Get layouts for a module
+
+        Args:
+            module_api_name: API name of the module
+
+        Returns:
+            Layouts response or None
+        """
+        url = f"https://{self.client.crm_domain}/crm/v2.2/settings/layouts"
+        params = {'module': module_api_name}
+
+        try:
+            response = self.client.session.get(url, params=params)
+
+            if response.status_code == 200:
+                return response.json()
+            else:
+                logger.warning(f"Error getting layouts for {module_api_name}: {response.status_code}")
+                return None
+
+        except Exception as e:
+            logger.warning(f"Exception getting layouts for {module_api_name}: {e}")
+            return None
+
     def extract(self) -> Dict[str, Any]:
         """
         Extract all module metadata and fields
@@ -165,6 +191,16 @@ class ModulesExtractor(BaseExtractor):
                         'filename': filename
                     })
                     
+                    # Get layouts
+                    layouts_data = self.get_module_layouts(module_api_name)
+                    if layouts_data:
+                        layout_filename = f"{self.sanitize_filename(module_api_name)}_Layouts.json"
+                        self.save_json(layouts_data, f"modules/{layout_filename}")
+                        layout_count = len(layouts_data.get('layouts', []))
+                        logger.info(f"  [OK] Saved layouts ({layout_count} layouts)")
+                    else:
+                        logger.warning(f"  [WARN] No layouts returned")
+
                     self.stats['successful'] += 1
                     logger.info(f"  [OK] Saved ({field_count} fields)")
                     

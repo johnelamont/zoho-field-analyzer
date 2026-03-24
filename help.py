@@ -111,6 +111,13 @@ PRODUCTS = {
         'extract_flags': '',
         'cred_domain': 'analytics.zoho.com',
     },
+    'books': {
+        'suffix': 'books',
+        'dirs': ['workflows', 'functions'],
+        'extract_cmd': 'workflows functions',
+        'extract_flags': '',
+        'cred_domain': 'books.zoho.com',
+    },
 }
 
 # Canonical metadata types per product
@@ -138,6 +145,10 @@ EXTRACTOR_MAP = {
     },
     'analytics': {
         'workspaces': 'workspaces',
+    },
+    'books': {
+        'workflows': 'workflows',
+        'functions': 'functions',
     },
 }
 
@@ -572,6 +583,7 @@ def show_extract():
              functions
   flow       flows, functions, connections       flow.zoho.com
   analytics  workspaces                         analytics.zoho.com
+  books      workflows, functions                books.zoho.com
 """)
 
 
@@ -674,6 +686,7 @@ def show_products():
   Recruit    recruit      recruit.zoho.com          modules, workflows, blueprints, functions
   Flow       flow         flow.zoho.com             flows, functions, connections
   Analytics  analytics    analytics.zoho.com        workspaces
+  Books      books        books.zoho.com            workflows
 """)
 
     print(section("Complete workflow for a new client"))

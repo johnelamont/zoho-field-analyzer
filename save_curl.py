@@ -140,7 +140,13 @@ def main():
     if url and 'crmplus.zoho.com' in url:
         crm_domain = 'crmplus.zoho.com'
 
-    if url and 'analytics.zoho.com' in url:
+    if url and 'books.zoho.com' in url:
+        # Extract org_id from URL for Books
+        books_org_match = re.search(r'organization_id=(\d+)', url)
+        books_org_id = books_org_match.group(1) if books_org_match else ''
+        test_url = f'https://books.zoho.com/api/v3/settings/workflows?page=1&per_page=1&filter_by=Entity.All%2CStatus.All&organization_id={books_org_id}'
+        product = 'books'
+    elif url and 'analytics.zoho.com' in url:
         test_url = 'https://analytics.zoho.com/reportsapi/HOMEPAGEINFO'
         product = 'analytics'
     elif url and 'recruit.zoho.com' in url:
@@ -158,7 +164,10 @@ def main():
     try:
         j2 = json.loads(resp2)
         # Each product has a different success indicator
-        if product == 'analytics':
+        if product == 'books':
+            ok2 = j2.get('code') == 0
+            count = len(j2.get('workflows', []))
+        elif product == 'analytics':
             ok2 = j2.get('status') == 'success'
             count = len(j2.get('data', {}).get('DBLIST', {}).get('values', []))
         elif product == 'flow':
@@ -177,7 +186,10 @@ def main():
     
     # Test 3: Minimal headers (just auth), functions endpoint
     minimal_headers = {}
-    if product == 'analytics':
+    if product == 'books':
+        # Books uses its own CSRF token format and source header
+        minimal_keys = ('x-zcsrf-token', 'x-zb-source', 'x-requested-with')
+    elif product == 'analytics':
         # Analytics may only need cookies; try minimal auth headers
         minimal_keys = ('x-zcsrf-token', 'x-requested-with')
     elif product == 'flow':
@@ -197,7 +209,9 @@ def main():
     resp3 = run_ps1(cmd3)
     try:
         j3 = json.loads(resp3)
-        if product == 'analytics':
+        if product == 'books':
+            ok3 = j3.get('code') == 0
+        elif product == 'analytics':
             ok3 = j3.get('status') == 'success'
         elif product == 'flow':
             ok3 = 'user_functions' in j3
@@ -258,6 +272,17 @@ def main():
             if org_match:
                 org = org_match.group(1)
 
+        # Books: org_id from organization_id URL param or referer path
+        if not org and url:
+            org_match = re.search(r'organization_id=(\d+)', url)
+            if org_match:
+                org = org_match.group(1)
+        if not org and url:
+            referer = headers.get('referer', '')
+            org_match = re.search(r'/app/(\d+)', referer)
+            if org_match:
+                org = org_match.group(1)
+
         static = headers.get('x-static-version', '')
 
         # Build per-app YAML credential data
@@ -288,7 +313,7 @@ def main():
         if crm_domain != 'crm.zoho.com':
             print(f"  crm_domain: {crm_domain}")
 
-        meta_first = {'recruit': 'functions', 'flow': 'flows', 'analytics': 'workspaces'}.get(product, 'modules')
+        meta_first = {'recruit': 'functions', 'flow': 'flows', 'analytics': 'workspaces', 'books': 'workflows'}.get(product, 'modules')
         print(f"\nNow run: python extract.py --client {client} --app {product} --meta {meta_first}")
 
 
