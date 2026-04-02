@@ -193,11 +193,11 @@ class FlowFlowsExtractor(BaseExtractor):
         details = self.get_flow_details(flow_id)
 
         if details:
-            flow_name = details.get('flow_name', f'flow_{flow_id}')
+            flow_name = details.get('flow_name', flow_id)
             status = details.get('status', 'unknown')
 
             # Save flow details
-            filename = f"{self.sanitize_filename(flow_name)}_{flow_id}.json"
+            filename = f"{self.sanitize_filename(flow_name)} - {flow_id}.json"
             self.save_json(details, f"flows/{filename}")
 
             self.stats['successful'] = 1
@@ -263,8 +263,9 @@ class FlowFlowsExtractor(BaseExtractor):
 
         for i, flow in enumerate(flows, 1):
             link_name = flow.get('link_name')
-            flow_id = flow.get('flow_id')  # Keep for metadata
-            flow_name = flow.get('flow_name', f'flow_{link_name}')
+            flow_id = flow.get('user_workflow_id')
+            display_name = flow.get('display_name', link_name)
+            flow_name = display_name
             status = flow.get('status', 'unknown')
             folder = flow.get('folder_name', 'No Folder')
 
@@ -292,8 +293,8 @@ class FlowFlowsExtractor(BaseExtractor):
                         'details': details
                     }
 
-                    # Save flow data using link_name for filename
-                    filename = f"{self.sanitize_filename(flow_name)}_{self.sanitize_filename(link_name)}.json"
+                    # Save flow data: display_name - link_name - user_workflow_id
+                    filename = f"{self.sanitize_filename(display_name)} - {link_name} - {flow_id}.json"
                     self.save_json(full_data, f"flows/{filename}")
 
                     all_flows_data.append({

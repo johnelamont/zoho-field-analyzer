@@ -1,11 +1,13 @@
-curl 'https://books.zoho.com/api/v3/integrations/customfunctions/editpage?customfunction_id=5059205000004751005&entity=invoice&organization_id=848633538' \
+curl 'https://flow.zoho.com/rest/flows/' \
   -H 'accept: application/json, text/javascript, */*; q=0.01' \
   -H 'accept-language: en-US,en;q=0.9' \
   -H 'cache-control: no-cache' \
-  -b 'zps-tgr-dts=sc%3D2-expAppOnNewSession%3D%5B%5D-pc%3D1-sesst%3D1772048121084; siq1.zohocares-_zldp=dMx6e5HtWrVxDwSvo1TYqtKZIToVcA50d2VXq2fLD02h6vnrIYK1kXSUh%2FrnIVk%2B86GQiHNumys%3D; siq1.zohocares-_zldt=31514aef-a9eb-45b1-91d5-de07a4861d12-0; showEditorLeftPane=undefined; __Secure-iamsdt=0.EnQSMLvZ_vFyRZeloOuPp9TNs-bHX7jvumLNowDPsRVyd1i0WWACca01eg2HI1sdvAEzdBpAL62f7nVqfxCe_0H0C9NZ0rHmSq_s6lVte4C0NTViwV_kbsm1X1V1yHuMxoB7MVi_QHIKaDEMfmUHpvmcPM-EpSDP1LmgvJnc2voB; _iamadt=bbd9fef1724597a5a0eb8fa7d4cdb3e6c75fb8efba62cda300cfb115727758b459600271ad357a0d87235b1dbc013374; _iambdt=2fad9fee756a7f109eff41f40bd359d2b1e64aafecea556d7b80b4353562c15fe46ec9b55f5575c87b8cc6807b3158bf40720a68310c7e6507a6f99c3ccf84a5; wms-tkp-token=848638478-13012498-e0d8accdfe159112de5601939c125139; zalb_ba05f91d88=ec7866b750f3866bbae6eaa8dea19119; zbcscook=a26ae622be9cb970c5ef9c8a5f8e70ab7fdeb5738eff690d06809ae81c6243e500bf50f614306ea7fc855f3633b119701eb4ca1a6a3486f04359592bf730d395; zalb_3309580ed5=28deba1711e0f9c8ea8919a4fbd8ae65; CT_CSRF_TOKEN=a26ae622be9cb970c5ef9c8a5f8e70ab7fdeb5738eff690d06809ae81c6243e500bf50f614306ea7fc855f3633b119701eb4ca1a6a3486f04359592bf730d395; zalb_8b7213828d=21a88394949ce06e08ed4fa8ba1a30a1; CSRF_TOKEN=a26ae622be9cb970c5ef9c8a5f8e70ab7fdeb5738eff690d06809ae81c6243e500bf50f614306ea7fc855f3633b119701eb4ca1a6a3486f04359592bf730d395; drecn=a26ae622be9cb970c5ef9c8a5f8e70ab7fdeb5738eff690d06809ae81c6243e500bf50f614306ea7fc855f3633b119701eb4ca1a6a3486f04359592bf730d395; zalb_262c22254f=849b5ef6db47003ee8c5deeb17d51972; MU=2-1fae4fbd1f1a36b1c2f9cb69d3efafbf5793252b4459dcaa; JSESSIONID=CBFD638FD96C83E7EE784DD1DA9F43C5; com_chat_owner=1774391674117; com_avcliq_owner=1774391674117; zalb_zid=848321401' \
+  -H 'content-type: application/x-www-form-urlencoded; charset=UTF-8' \
+  -b 'zps-tgr-dts=sc%3D2-expAppOnNewSession%3D%5B%5D-pc%3D1-sesst%3D1772048121084; delugeBuilder=false; showEditorLeftPane=undefined; __Secure-iamsdt=0.EnQSMLvZ_vFyRZeloOuPp9TNs-bHX7jvumLNowDPsRVyd1i0WWACca01eg2HI1sdvAEzdBpAL62f7nVqfxCe_0H0C9NZ0rHmSq_s6lVte4C0NTViwV_kbsm1X1V1yHuMxoB7MVi_QHIKaDEMfmUHpvmcPM-EpSDP1LmgvJnc2voB; _iamadt=bbd9fef1724597a5a0eb8fa7d4cdb3e6c75fb8efba62cda300cfb115727758b459600271ad357a0d87235b1dbc013374; _iambdt=2fad9fee756a7f109eff41f40bd359d2b1e64aafecea556d7b80b4353562c15fe46ec9b55f5575c87b8cc6807b3158bf40720a68310c7e6507a6f99c3ccf84a5; wms-tkp-token=848638478-13012498-e0d8accdfe159112de5601939c125139; zalb_9444ce7cc2=7c914a5205698a3481708328cb70fb76; zipccn=7d743ef2e2fb4f61257e3cb0d06ec3e456f1094984bc3cf33a1928155f04534729912cba0b50ed5e7ca54901cafbf8a6818965017a566af58dc2c505cf2d070b; _zxor="https://one.zoho.com"; zalb_0b7fadbb12=19b6da897e9f17104edf92cae971f3e5; zalb_zid=850128424; siq1.zohocares-_zldp=dMx6e5HtWrWjMJCDnhjTzwzLEINWFFAPKeBSm6Sm730sMve2a3Mdecf26muKvhE%2Bj834Csa6w7o%3D; siq1.zohocares-_zldt=2c75ccde-38cf-4fa5-9772-536c4eeb9f73-2; JSESSIONID=1DE5151AC182ECFA8CA2F89D5C755971' \
   -H 'pragma: no-cache' \
   -H 'priority: u=1, i' \
-  -H 'referer: https://books.zoho.com/app/848633538' \
+  -H 'referer: https://flow.zoho.com/' \
+  -H 'scope: 850128424' \
   -H 'sec-ch-ua: "Chromium";v="146", "Not-A.Brand";v="24", "Microsoft Edge";v="146"' \
   -H 'sec-ch-ua-mobile: ?0' \
   -H 'sec-ch-ua-platform: "Windows"' \
@@ -13,9 +15,4 @@ curl 'https://books.zoho.com/api/v3/integrations/customfunctions/editpage?custom
   -H 'sec-fetch-mode: cors' \
   -H 'sec-fetch-site: same-origin' \
   -H 'user-agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36 Edg/146.0.0.0' \
-  -H 'x-requested-with: XMLHttpRequest' \
-  -H 'x-role-id: 5059205000000000619' \
-  -H 'x-zb-asset-version: Mar_23_2026_4_15926' \
-  -H 'x-zb-source: zbclient' \
-  -H 'x-zcsrf-token: zbcsparam=a26ae622be9cb970c5ef9c8a5f8e70ab7fdeb5738eff690d06809ae81c6243e500bf50f614306ea7fc855f3633b119701eb4ca1a6a3486f04359592bf730d395' \
-  -H 'x-zoho-include-formatted: true'
+  -H 'x-requested-with: XMLHttpRequest'
