@@ -1,18 +1,26 @@
-curl 'https://flow.zoho.com/rest/flows/' \
-  -H 'accept: application/json, text/javascript, */*; q=0.01' \
+curl 'https://crm.zoho.com/crm/v6/settings/modules?include=team_spaces&status=user_hidden%2Csystem_hidden%2Cscheduled_for_deletion%2Cvisible' \
+  -H 'accept: */*' \
   -H 'accept-language: en-US,en;q=0.9' \
   -H 'cache-control: no-cache' \
-  -H 'content-type: application/x-www-form-urlencoded; charset=UTF-8' \
-  -b 'zps-tgr-dts=sc%3D2-expAppOnNewSession%3D%5B%5D-pc%3D1-sesst%3D1772048121084; delugeBuilder=false; showEditorLeftPane=undefined; __Secure-iamsdt=0.EnQSMLvZ_vFyRZeloOuPp9TNs-bHX7jvumLNowDPsRVyd1i0WWACca01eg2HI1sdvAEzdBpAL62f7nVqfxCe_0H0C9NZ0rHmSq_s6lVte4C0NTViwV_kbsm1X1V1yHuMxoB7MVi_QHIKaDEMfmUHpvmcPM-EpSDP1LmgvJnc2voB; _iamadt=bbd9fef1724597a5a0eb8fa7d4cdb3e6c75fb8efba62cda300cfb115727758b459600271ad357a0d87235b1dbc013374; _iambdt=2fad9fee756a7f109eff41f40bd359d2b1e64aafecea556d7b80b4353562c15fe46ec9b55f5575c87b8cc6807b3158bf40720a68310c7e6507a6f99c3ccf84a5; wms-tkp-token=848638478-13012498-e0d8accdfe159112de5601939c125139; zalb_9444ce7cc2=7c914a5205698a3481708328cb70fb76; zipccn=7d743ef2e2fb4f61257e3cb0d06ec3e456f1094984bc3cf33a1928155f04534729912cba0b50ed5e7ca54901cafbf8a6818965017a566af58dc2c505cf2d070b; _zxor="https://one.zoho.com"; zalb_0b7fadbb12=19b6da897e9f17104edf92cae971f3e5; zalb_zid=850128424; siq1.zohocares-_zldp=dMx6e5HtWrWjMJCDnhjTzwzLEINWFFAPKeBSm6Sm730sMve2a3Mdecf26muKvhE%2Bj834Csa6w7o%3D; siq1.zohocares-_zldt=2c75ccde-38cf-4fa5-9772-536c4eeb9f73-2; JSESSIONID=1DE5151AC182ECFA8CA2F89D5C755971' \
+  -b 'zalb_6e4b8efee4=541087c02550ea86cae7fd8c8a857175; siq1.zohocares-_zldt=184f4d56-8e61-4f98-9ddd-5d6a32ee6786-2; siq1.zohocares-_zldp=dMx6e5HtWrVtVIGVTakKI6aPPShoIYP2RxC%2B4cX6cWSobTul3L1hhj3xAaOimfLx6pruPOLrADk%3D; siq1.zohocares-_uuid=2a6e214a-f21f-4b68-ba7f-ecbf9d2dffe7_b840; zalb_8b7213828d=76168fef6d2a0dbfb2bb0c7b8729f417; zalb_3309580ed5=b1a80d02702c1bbb10e1bdc6c6bb8677; zpsfa_Be915Bl=1775495343139psf0.8105442073644498; zpsfa_a049cb161bd84342bc6fdca6177001b4=1775495343141psf0.6258077626124514; ZohoMarkRef="https://www.zoho.com/one/?zsrc=fromproduct"; ZohoMarkSrc="direct:crm|direct:one|direct:one"; zps-tgr-dts=sc%3D3-expAppOnNewSession%3D%5B%5D-pc%3D3-sesst%3D1775510333403; __Secure-iamsdt=0.EnQSMPCvgugkTOdi_XGaKSllU82pGNv0V15AWEjjjkAp_riH3rc1nbtX0h1OuNd7ljkI6hpAcbTSXsPWFAFOTftmVQ1AfVGfNS41vJnZZqj--L4hnJdjJxDGlbw7nHoqDrVpewtpAtxGnPmHcBgSpKHaisPWHiDj_eDbn762zgQ; _iamadt=f0af82e8244ce762fd719a29296553cda918dbf4575e405848e38e4029feb887deb7359dbb57d21d4eb8d77b963908ea; _iambdt=71b4d25ec3d614014e4dfb66550d407d519f352e35bc99d966a8fef8be219c97632710c695bc3b9c7a2a0eb5697b0b6902dc469cf987701812a4a1da8ac3d61e; dcl_pfx=us; dcl_bd=zoho.com; is_pfx=false; zpsfa_6En3GvE=1775510460506psf0.1771518546351093; zpsfa_XqCMKlE=1775510460508psf0.16203242036662702; zpsfa_JtME2MV=1775510460509psf0.5263147919109562; zpsfa_Rsg43AB=1775510460511psf0.7882970039726084; zpsfa_b9skkVz=1775510460512psf0.02925011693938029; zpsfa_9tsvzWT=1775510460513psf0.5256839725698331; zpsfa_TaLPyT9=1775510460513psf0.5952692001896523; wms-tkp-token=920121246-cf890f33-405554633055a7ea4898cbd4fa034062; crmcsr=d1a26e0f008f9cea72881a1a9664e7757ce425b5ccf194b76c941790f80d580b32b62d2a0909b2bb970a15f29948599e1ef9d182441cfd75129f19df32435b46; _zcsr_tmp=d1a26e0f008f9cea72881a1a9664e7757ce425b5ccf194b76c941790f80d580b32b62d2a0909b2bb970a15f29948599e1ef9d182441cfd75129f19df32435b46; CSRF_TOKEN=d1a26e0f008f9cea72881a1a9664e7757ce425b5ccf194b76c941790f80d580b32b62d2a0909b2bb970a15f29948599e1ef9d182441cfd75129f19df32435b46; CT_CSRF_TOKEN=d1a26e0f008f9cea72881a1a9664e7757ce425b5ccf194b76c941790f80d580b32b62d2a0909b2bb970a15f29948599e1ef9d182441cfd75129f19df32435b46; siq1.zohocares-_zldp=dMx6e5HtWrVtVIGVTakKI6aPPShoIYP2RxC%2B4cX6cWSobTul3L1hhj3xAaOimfLx6pruPOLrADk%3D; siq1.zohocares-_zldt=184f4d56-8e61-4f98-9ddd-5d6a32ee6786-2; zalb_c9d678d763=fc058af8e4becd455ef12bba5957663f; drecn=d1a26e0f008f9cea72881a1a9664e7757ce425b5ccf194b76c941790f80d580b32b62d2a0909b2bb970a15f29948599e1ef9d182441cfd75129f19df32435b46; CROSSCDNID=30cdf2e540706f9373f2c7b9c2dba98d188933053b2f157aa4d9bd79a5f3b27e3ae7a3de416051651af510a9f86f045b; CROSSCDNCOUNTRY=US; JSESSIONID=943B35514897CE68C8C862C306A6DB3F; com_chat_owner=1775594652999; com_avcliq_owner=1775594652999; zalb_zid=920120445; CRCR_DNFY=4504587149398112521' \
   -H 'pragma: no-cache' \
   -H 'priority: u=1, i' \
-  -H 'referer: https://flow.zoho.com/' \
-  -H 'scope: 850128424' \
-  -H 'sec-ch-ua: "Chromium";v="146", "Not-A.Brand";v="24", "Microsoft Edge";v="146"' \
+  -H 'referer: https://crm.zoho.com/' \
+  -H 'sec-ch-ua: "Chromium";v="146", "Not-A.Brand";v="24", "Google Chrome";v="146"' \
   -H 'sec-ch-ua-mobile: ?0' \
   -H 'sec-ch-ua-platform: "Windows"' \
   -H 'sec-fetch-dest: empty' \
   -H 'sec-fetch-mode: cors' \
   -H 'sec-fetch-site: same-origin' \
-  -H 'user-agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36 Edg/146.0.0.0' \
-  -H 'x-requested-with: XMLHttpRequest'
+  -H 'user-agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36' \
+  -H 'x-client-subversion: 69d3215a690ec3e2afc44e733526bdeb' \
+  -H 'x-crm-org: 920120445' \
+  -H 'x-crm-ref-id: 920121246_920120445_1775510594744_1775594657883' \
+  -H 'x-murphy-session-id: 4f66239a-162b-439d-bdd8-0d273ea19f65' \
+  -H 'x-murphy-span-id: b4c53215-300a-4ca7-b28f-432df205f5fa' \
+  -H 'x-murphy-tab-id: 4f66239a-162b-439d-bdd8-0d273ea19f65' \
+  -H 'x-murphy-trace-id: 59a0a17b-7f43-4658-ba69-69782f17f02a' \
+  -H 'x-my-normurl: crm.settings.section.api-modules' \
+  -H 'x-requested-with: XMLHttpRequest' \
+  -H 'x-static-version: 13071038' \
+  -H 'x-zcsrf-token: crmcsrfparam=d1a26e0f008f9cea72881a1a9664e7757ce425b5ccf194b76c941790f80d580b32b62d2a0909b2bb970a15f29948599e1ef9d182441cfd75129f19df32435b46'

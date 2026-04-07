@@ -69,7 +69,7 @@ APP_REGISTRY = {
 
 # Connection test URLs per app
 TEST_URLS = {
-    'crm': 'https://{crm_domain}/crm/v2/settings/functions?type=org&start=1&limit=1',
+    'crm': 'https://{crm_domain}/crm/v6/settings/modules?status=visible',
     'recruit': 'https://recruit.zoho.com/recruit/v2/settings/functions?type=org&start=1&limit=1',
     'flow': 'https://flow.zoho.com/rest/flow-deluge-functions/',
     'analytics': 'https://analytics.zoho.com/reportsapi/HOMEPAGEINFO',

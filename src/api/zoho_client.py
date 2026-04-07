@@ -57,8 +57,10 @@ class ZohoAPIClient:
         self.static_token = static_token.strip() if static_token else None
         self.crm_domain = crm_domain or 'crm.zoho.com'
         
-        # Keep cookie as-is -- embedded quotes are escaped in the .ps1 generator
-        self.cookie = cookie.strip()
+        # Strip cookie entries that contain embedded double quotes
+        # (e.g. ZohoMarkRef="https://..." ) — these break PowerShell .ps1
+        # parsing and are not needed for API auth
+        self.cookie = self._sanitize_cookie(cookie.strip())
         self.max_retries = max_retries
         self.retry_delay = retry_delay
         
@@ -92,6 +94,21 @@ class ZohoAPIClient:
         logger.info(f"Initialized Zoho API client for org {self.org_id}")
         logger.info(f"Cookie: {len(self.cookie)} chars")
     
+    @staticmethod
+    def _sanitize_cookie(cookie: str) -> str:
+        """Remove cookie entries that contain embedded double quotes.
+
+        Cookies like ZohoMarkRef="https://..." and ZohoMarkSrc="direct:crm|..."
+        contain literal double quotes that break PowerShell .ps1 file parsing.
+        These are tracking cookies, not needed for API authentication.
+        """
+        parts = []
+        for entry in cookie.split(';'):
+            entry = entry.strip()
+            if entry and '"' not in entry:
+                parts.append(entry)
+        return '; '.join(parts)
+
     def _build_curl_cmd(self, url: str, headers: Optional[Dict[str, str]] = None) -> list:
         """Build curl.exe command with all headers"""
         cmd = ['curl.exe', '-s', '-L', url]
