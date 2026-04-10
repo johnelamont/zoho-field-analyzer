@@ -33,17 +33,24 @@ ENV/
 *~
 
 # Project-specific
-data
-data/*/
-!data/.gitkeep
+data/
 logs/
 output/
 *.log
 
 # Configuration (contains sensitive credentials)
-config/*.yaml
-!config/client_template.yaml
+config/
+
+# Temporary files
+tmp/
+temp/
+*.tmp
 *.ps1
+
+# Working files (extraction templates, curl captures, etc.)
+curl.txt
+curl2.txt
+*.docx
 
 # OS
 .DS_Store
@@ -56,34 +63,3 @@ Thumbs.db
 .pytest_cache/
 .coverage
 htmlcov/
-
-# Temporary files
-tmp/
-temp/
-*.tmp
-config/*
-config/base-recruit/cookie.txt
-config/base-recruit/csrf_token.txt
-config/base-recruit/headers.json
-config/base-recruit/org_id.txt
-config/blades-recruit/cookie.txt
-config/blades-recruit/cookie.txt
-config/blades-recruit/headers.json
-zoho_restructure_spec.docx
-curl.txt
-config/mrtarget/cookie.txt
-config/mrtarget/csrf_token.txt
-curl.txt
-config/mrtarget-flow/org_id.txt
-config/mrtarget-flow/headers.json
-config/mrtarget-flow/csrf_token.txt
-config/mrtarget-flow/cookie.txt
-config/mrtarget/static_token.txt
-config/mrtarget/org_id.txt
-config/mrtarget/headers.json
-curl.txt
-SchedulesExtractionDirections.json
-AssignmentRuleExtractionTemplate.json
-ZohoAppExtractionModuleLayouts.json
-ZohoAppExtractionBooksFunctions.json
-curl.txt

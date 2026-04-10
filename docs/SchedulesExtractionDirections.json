@@ -1,0 +1,57 @@
+{
+    "_template_version": "1.0",
+
+
+    "topic": "Extracts Schedules which are needed for documentation purposes",
+    "zoho_app": "crm",
+    "output_dir": "data/crm/Schedules",
+	"extract.py registration":"new meta_type",
+	"generate_index_file":"yes"
+    "extracts": [
+        {
+            "what": "A full list of schedules",
+            "endpoint": "https://crm.zoho.com/crm/v9/settings/automation/schedules?page=1&per_page=50",
+            "http_method": "GET",
+
+            "auth": {
+                "type": "session_cookie ",
+                "headers_profile": "crm_session",
+                "notes": ""
+            },
+
+            "pagination": {
+                "style": "page_number",
+                "page_param": "'info:page'",
+                "size_param": "'info:per_page'",
+                "default_page_size": 50,
+                "break_condition": "'empty_array'",
+                "pagination_notes": "Go until there the response is empty"
+            },
+
+            "rate_limit_sensitivity": "low",
+            "recommended_sleep_seconds": 0.25,
+
+            "response": {
+                "data_type": "json",
+                "envelope_key": "schedules",
+                "response_file": "Filename to save raw response (e.g. 'cadences.json')",
+                "notable_fields": [
+                    "id"                    
+                ]
+            },
+
+			"detail_endpoint": {
+				"exists": true,
+				"url_template": "https://crm.zoho.com/crm/v9/settings/automation/schedules/<id schedule entry>",
+				"id_source": "schedules item.id",
+				"output_file_pattern": "schedule_{id}.json"
+			}
+
+            "known_gotchas": [
+
+            ],
+
+            "notes": "Any other context useful for building or debugging this extractor"
+        }
+    ]
+}

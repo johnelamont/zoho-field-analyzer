@@ -507,13 +507,30 @@ def show_setup():
 
     print(section("Step 1: Capture credentials from browser"))
     print(f"""
-  For each Zoho product, open it in Chrome and capture a cURL:
+  For each Zoho product, open it in Chrome -> DevTools -> Network tab.
+  Navigate to a page that triggers a {BOLD}REST API{RESET} request (returns JSON, not HTML).
+  Find the request (status 200), right-click -> Copy as cURL (bash).
 
-  {BOLD}CRM:{RESET}        Open crm.zoho.com      -> DevTools -> Network
-  {BOLD}Recruit:{RESET}    Open recruit.zoho.com   -> DevTools -> Network
-  {BOLD}Flow:{RESET}       Open flow.zoho.com      -> DevTools -> Network
+  {BOLD}Recommended endpoints to capture from:{RESET}
 
-  Find a successful API request (200), right-click -> Copy as cURL
+  {BOLD}CRM:{RESET}        Settings -> Developer Space -> Functions
+              {DIM}Look for: crm.zoho.com/crm/v.../settings/functions{RESET}
+
+  {BOLD}Recruit:{RESET}    Settings -> Developer Space -> Functions
+              {DIM}Look for: recruit.zoho.com/recruit/v2/settings/functions{RESET}
+
+  {BOLD}Flow:{RESET}       Any flow list or detail page
+              {DIM}Look for: flow.zoho.com/rest/flows/ or /rest/flow-deluge-functions/{RESET}
+
+  {BOLD}Books:{RESET}      Settings -> Automation -> Workflow Rules
+              {DIM}Look for: books.zoho.com/api/v3/settings/workflows?...organization_id=...{RESET}
+
+  {BOLD}Analytics:{RESET}  Open any workspace/dashboard
+              {DIM}Look for: analytics.zoho.com/reportsapi/{RESET}
+
+  {YELLOW}Important:{RESET} Avoid .do endpoints (e.g. CustomModule.do) — these are HTML
+  pages with different auth. You need REST API calls that return JSON
+  and include the x-zcsrf-token header.
 """)
 
     print(section("Step 2: Save credentials"))

@@ -1,52 +1,31 @@
 """
-Zoho CRM API Client
-Uses curl.exe for HTTP requests (requests library fails with Zoho's cookie format).
+Zoho API Client
+Uses Python requests library for HTTP requests.
 
-Credential loading from plain text files:
-  config/{client_name}/cookie.txt
-  config/{client_name}/csrf_token.txt
-  config/{client_name}/org_id.txt
-  config/{client_name}/static_token.txt (optional)
+Credential loading from YAML or plain text files:
+  config/{client_name}/{app}.yaml        (preferred)
+  config/{client_name}/cookie.txt        (legacy)
 """
-import subprocess
 import json
 import time
 import logging
+import requests as _requests
 from pathlib import Path
-from typing import Dict, Any, Optional, List
+from typing import Dict, Any, Optional
 from urllib.parse import quote_plus
 
 logger = logging.getLogger(__name__)
 
 
-class CurlResponse:
-    """
-    Mimics requests.Response so existing extractors work unchanged.
-    
-    Supports:
-      .status_code
-      .text
-      .json()
-      .headers (minimal -- curl doesn't capture response headers by default)
-    """
-    
-    def __init__(self, status_code: int, body: str):
-        self.status_code = status_code
-        self.text = body
-        self.headers = {}
-    
-    def json(self):
-        return json.loads(self.text)
-
-
 class ZohoAPIClient:
     """
-    Client for Zoho CRM API using curl.exe.
-    
-    Python's requests library corrupts Zoho cookies that contain
-    embedded double quotes. curl.exe handles them correctly.
+    Client for Zoho APIs using Python requests.
+
+    Cookie entries with embedded double quotes (e.g. ZohoMarkRef="...")
+    are stripped automatically — they are tracking cookies not needed
+    for API authentication.
     """
-    
+
     def __init__(self, cookie: str, csrf_token: str, org_id: str,
                  static_token: Optional[str] = None,
                  all_headers: Optional[Dict[str, str]] = None,
@@ -56,20 +35,17 @@ class ZohoAPIClient:
         self.org_id = org_id.strip()
         self.static_token = static_token.strip() if static_token else None
         self.crm_domain = crm_domain or 'crm.zoho.com'
-        
+
         # Strip cookie entries that contain embedded double quotes
-        # (e.g. ZohoMarkRef="https://..." ) — these break PowerShell .ps1
-        # parsing and are not needed for API auth
         self.cookie = self._sanitize_cookie(cookie.strip())
         self.max_retries = max_retries
         self.retry_delay = retry_delay
-        
-        # Use all original headers if provided (from headers.json)
-        # Otherwise fall back to minimal set
+
+        # Build request headers
         if all_headers:
             self.base_headers = {k: v for k, v in all_headers.items()
                                  if k.lower() != 'cookie'}
-            logger.info(f"Using {len(self.base_headers)} headers from headers.json")
+            logger.info(f"Using {len(self.base_headers)} headers from config")
         else:
             self.base_headers = {
                 'x-zcsrf-token': self.csrf_token,
@@ -80,27 +56,27 @@ class ZohoAPIClient:
             }
             if self.static_token:
                 self.base_headers['x-static-version'] = self.static_token
-        
-        # Backward compat: extractors like blueprints.py call client.session.get()
+
+        # Backward compat: extractors call client.session.get()
         self.session = _SessionCompat(self)
-        
+
         # Validate
-        if not self.csrf_token.startswith('crmcsrfparam='):
-            logger.warning(f"CSRF token missing 'crmcsrfparam=' prefix")
-        
+        if not self.csrf_token.startswith('crmcsrfparam=') and \
+           not self.csrf_token.startswith('zbcsparam='):
+            logger.warning(f"CSRF token has unexpected prefix: {self.csrf_token[:20]}...")
+
         if 'JSESSIONID' not in self.cookie:
             logger.warning("Cookie missing JSESSIONID")
-        
+
         logger.info(f"Initialized Zoho API client for org {self.org_id}")
         logger.info(f"Cookie: {len(self.cookie)} chars")
-    
+
     @staticmethod
     def _sanitize_cookie(cookie: str) -> str:
         """Remove cookie entries that contain embedded double quotes.
 
         Cookies like ZohoMarkRef="https://..." and ZohoMarkSrc="direct:crm|..."
-        contain literal double quotes that break PowerShell .ps1 file parsing.
-        These are tracking cookies, not needed for API authentication.
+        contain literal double quotes not needed for API authentication.
         """
         parts = []
         for entry in cookie.split(';'):
@@ -109,157 +85,78 @@ class ZohoAPIClient:
                 parts.append(entry)
         return '; '.join(parts)
 
-    def _build_curl_cmd(self, url: str, headers: Optional[Dict[str, str]] = None) -> list:
-        """Build curl.exe command with all headers"""
-        cmd = ['curl.exe', '-s', '-L', url]
-
-        # Add cookie via -b flag
-        cmd.extend(['-b', self.cookie])
-
-        # Merge headers: custom headers override base headers
-        merged_headers = {**self.base_headers}
+    def _merge_headers(self, headers: Optional[Dict[str, str]] = None) -> Dict[str, str]:
+        """Merge base headers with per-request overrides."""
+        merged = {**self.base_headers}
         if headers:
-            # Override with custom headers (case-insensitive merge)
             for name, value in headers.items():
-                # Find and replace any existing header with same name (case-insensitive)
+                # Case-insensitive override
                 existing_key = None
-                for k in merged_headers:
+                for k in merged:
                     if k.lower() == name.lower():
                         existing_key = k
                         break
                 if existing_key:
-                    del merged_headers[existing_key]
-                merged_headers[name] = value
+                    del merged[existing_key]
+                merged[name] = value
+        # Add cookie
+        merged['cookie'] = self.cookie
+        return merged
 
-        # Add all merged headers
-        for name, value in merged_headers.items():
-            cmd.extend(['-H', f'{name}: {value}'])
+    def _classify_status(self, resp: _requests.Response) -> int:
+        """Map Zoho response to a meaningful status code.
 
-        return cmd
-    
-    def _exec_curl(self, cmd: list) -> tuple:
+        Zoho session-cookie endpoints always return HTTP 200 and signal
+        errors via a JSON 'code' field.  We translate those to conventional
+        HTTP status codes so callers can use the same branching logic.
         """
-        Execute curl via a temp .ps1 file.
-        
-        Direct subprocess calls to curl.exe on Windows mangle special
-        characters in cookies (%, ;, etc). PowerShell .ps1 files don't.
-        """
-        import tempfile
-        
-        # Build PowerShell command string
-        # Don't quote flags like -s, -w, -b, -H -- only quote their values
-        ps_parts = []
-        i = 0
-        while i < len(cmd):
-            token = cmd[i]
-            if token == 'curl.exe':
-                ps_parts.append('curl.exe')
-            elif token in ('-s', '-L', '-X'):
-                ps_parts.append(token)
-            elif token in ('-w', '-b', '-H', '-d', '--data-urlencode'):
-                # Next token is the value -- quote it with PS escaping
-                i += 1
-                if i < len(cmd):
-                    val = cmd[i].replace('`', '``').replace('"', '`"')
-                    ps_parts.append(f'{token} "{val}"')
-            else:
-                # URL or other value -- quote it
-                val = token.replace('`', '``').replace('"', '`"')
-                ps_parts.append(f'"{val}"')
-            i += 1
-        
-        ps_cmd = ' '.join(ps_parts)
-        
-        # Debug: log the generated command (truncate cookie for readability)
-        debug_cmd = ps_cmd
-        if len(debug_cmd) > 500:
-            debug_cmd = debug_cmd[:250] + ' ... ' + debug_cmd[-250:]
-        logger.debug(f"PS1 command: {debug_cmd}")
-        
+        status = resp.status_code
+        if status != 200:
+            return status
+
         try:
-            with tempfile.NamedTemporaryFile(
-                mode='w', suffix='.ps1', delete=False, 
-                encoding='utf-8', dir='.'
-            ) as f:
-                f.write(ps_cmd)
-                ps1_path = f.name
-            
-            result = subprocess.run(
-                ['powershell', '-ExecutionPolicy', 'Bypass', '-File', ps1_path],
-                capture_output=True, text=True, timeout=30,
-                encoding='utf-8'
-            )
-            
-            output = result.stdout
-            
-            if not output:
-                logger.error("curl returned empty output")
-                if result.stderr:
-                    logger.error(f"stderr: {result.stderr[:300]}")
-                return 0, ''
-            
-            body = output.strip()
+            j = resp.json()
+            code = j.get('code', '')
+            if code == 'AUTHENTICATION_FAILURE':
+                return 401
+            elif code == 'INVALID_REQUEST':
+                return 400
+            elif code == 'INTERNAL_ERROR':
+                return 500
+            elif 'code' in j and code not in ('SUCCESS', '', 0):
+                return 400
+        except (ValueError, AttributeError):
+            # Not JSON — could be HTML
+            text = resp.text[:1000].lower()
+            if '<html' in text[:200]:
+                if 'login' in text or 'sign in' in text or 'unauthorized' in text:
+                    return 401
+        return 200
 
-            # Infer status from response content
-            # Zoho returns JSON with "code" field on errors
-            status = 200  # assume success
-            try:
-                j = json.loads(body)
-                code = j.get('code', '')
-                if code == 'AUTHENTICATION_FAILURE':
-                    status = 401
-                elif code == 'INVALID_REQUEST':
-                    status = 400
-                elif code == 'INTERNAL_ERROR':
-                    status = 500
-                elif 'code' in j and j['code'] not in ('SUCCESS', '', 0):
-                    status = 400
-            except (json.JSONDecodeError, ValueError):
-                # Not JSON -- could be HTML
-                # Only treat as 401 if it's a login/error page (has "login" or "error" in content)
-                # Valid HTML responses (like PageLayout.do) should remain status 200
-                if '<html' in body.lower()[:200]:
-                    lower_body = body.lower()
-                    if 'login' in lower_body[:1000] or 'sign in' in lower_body[:1000] or 'unauthorized' in lower_body[:1000]:
-                        status = 401
-                    # Otherwise keep status = 200 for legitimate HTML responses
-
-            return status, body
-            
-        except subprocess.TimeoutExpired:
-            logger.error("curl timed out after 30s")
-            return 0, ''
-        except Exception as e:
-            logger.error(f"curl execution failed: {e}")
-            return 0, ''
-        finally:
-            try:
-                Path(ps1_path).unlink(missing_ok=True)
-            except:
-                pass
-    
     def get(self, url: str, params: Optional[Dict[str, Any]] = None,
-            headers: Optional[Dict[str, str]] = None, **kwargs) -> CurlResponse:
-        """
-        Make GET request with retry logic.
-        Returns CurlResponse (compatible with requests.Response).
-        """
-        # Build URL with query params (URL-encode values)
-        if params:
-            param_str = '&'.join(f'{k}={quote_plus(str(v))}' for k, v in params.items())
-            full_url = f'{url}{"&" if "?" in url else "?"}{param_str}'
-        else:
-            full_url = url
-        
+            headers: Optional[Dict[str, str]] = None, **kwargs) -> _requests.Response:
+        """Make GET request with retry logic."""
+        merged = self._merge_headers(headers)
+
         for attempt in range(self.max_retries):
-            cmd = self._build_curl_cmd(full_url, headers)
-            
-            logger.debug(f"GET {full_url}")
-            status, body = self._exec_curl(cmd)
+            logger.debug(f"GET {url}")
+
+            try:
+                resp = _requests.get(url, params=params, headers=merged, timeout=30)
+            except _requests.RequestException as e:
+                logger.error(f"Request exception: {e}")
+                if attempt < self.max_retries - 1:
+                    time.sleep(self.retry_delay * (2 ** attempt))
+                    continue
+                raise
+
+            status = self._classify_status(resp)
+            # Patch status_code so callers see our classification
+            resp.status_code = status
             logger.debug(f"Status: {status}")
-            
+
             if status == 200:
-                return CurlResponse(status, body)
+                return resp
             elif status == 429:
                 wait = self.retry_delay * (2 ** attempt)
                 logger.warning(f"Rate limited (429). Waiting {wait}s...")
@@ -270,30 +167,34 @@ class ZohoAPIClient:
                 time.sleep(wait)
             else:
                 logger.error(f"Request failed: {status}")
-                return CurlResponse(status, body)
-        
+                return resp
+
         raise Exception(f"Failed after {self.max_retries} retries")
-    
+
     def post(self, url: str, data: Optional[Dict[str, Any]] = None,
              json_data: Optional[Dict[str, Any]] = None,
-             headers: Optional[Dict[str, str]] = None, **kwargs) -> CurlResponse:
+             headers: Optional[Dict[str, str]] = None, **kwargs) -> _requests.Response:
         """Make POST request with retry logic."""
+        merged = self._merge_headers(headers)
+
         for attempt in range(self.max_retries):
-            cmd = self._build_curl_cmd(url, headers)
-            cmd.extend(['-X', 'POST'])
-            
-            if json_data:
-                cmd.extend(['-H', 'Content-Type: application/json'])
-                cmd.extend(['-d', json.dumps(json_data)])
-            elif data:
-                for k, v in data.items():
-                    cmd.extend(['--data-urlencode', f'{k}={v}'])
-            
             logger.debug(f"POST {url}")
-            status, body = self._exec_curl(cmd)
-            
+
+            try:
+                resp = _requests.post(url, data=data, json=json_data,
+                                      headers=merged, timeout=30)
+            except _requests.RequestException as e:
+                logger.error(f"Request exception: {e}")
+                if attempt < self.max_retries - 1:
+                    time.sleep(self.retry_delay * (2 ** attempt))
+                    continue
+                raise
+
+            status = self._classify_status(resp)
+            resp.status_code = status
+
             if status == 200:
-                return CurlResponse(status, body)
+                return resp
             elif status == 429:
                 wait = self.retry_delay * (2 ** attempt)
                 logger.warning(f"Rate limited. Waiting {wait}s...")
@@ -304,25 +205,18 @@ class ZohoAPIClient:
                 time.sleep(wait)
             else:
                 logger.error(f"Request failed: {status}")
-                return CurlResponse(status, body)
-        
+                return resp
+
         raise Exception(f"Failed after {self.max_retries} retries")
-    
+
     def test_connection(self, test_url: Optional[str] = None) -> bool:
-        """Quick connection test. Defaults to CRM functions endpoint."""
-        url = test_url or f'https://{self.crm_domain}/crm/v2/settings/functions?type=org&start=1&limit=1'
+        """Quick connection test. Defaults to CRM modules endpoint."""
+        url = test_url or f'https://{self.crm_domain}/crm/v6/settings/modules?status=visible'
         resp = self.get(url)
         if resp.status_code == 200:
-            try:
-                data = resp.json()
-                # Valid JSON with no error code = success
-                if data.get('code') not in ('INVALID_REQUEST', 'AUTHENTICATION_FAILURE', 'INTERNAL_ERROR'):
-                    logger.info("Connection test passed")
-                    return True
-            except:
-                logger.info("Connection test passed (status 200)")
-                return True
-        
+            logger.info("Connection test passed")
+            return True
+
         logger.error(f"Connection test failed: {resp.status_code}")
         logger.error(f"Response: {resp.text[:300]}")
         return False
@@ -330,24 +224,23 @@ class ZohoAPIClient:
 
 class _SessionCompat:
     """
-    Backward compatibility: blueprints.py calls client.session.get().
-    Routes through the curl-based client.
+    Backward compatibility: extractors call client.session.get().
+    Routes through the requests-based client.
     """
-    
+
     def __init__(self, client: ZohoAPIClient):
         self._client = client
-        # Expose cookies count for the init log message
         self.cookies = type('obj', (object,), {'__len__': lambda s: 0})()
         self.headers = client.base_headers
-    
+
     def get(self, url: str, params: Optional[Dict[str, Any]] = None,
             headers: Optional[Dict[str, str]] = None,
-            **kwargs) -> CurlResponse:
+            **kwargs) -> _requests.Response:
         return self._client.get(url, params=params, headers=headers)
-    
+
     def post(self, url: str, data: Optional[Dict[str, Any]] = None,
              json: Optional[Dict[str, Any]] = None,
-             **kwargs) -> CurlResponse:
+             **kwargs) -> _requests.Response:
         return self._client.post(url, data=data, json_data=json)
 
 
@@ -476,13 +369,13 @@ def load_credentials(client_name: str, config_dir: Path = None,
     )
 
 
-def create_client_from_credentials(client_name: str, 
+def create_client_from_credentials(client_name: str,
                                     config_dir: Path = None,
                                     max_retries: int = 3,
                                     retry_delay: float = 1.0) -> ZohoAPIClient:
     """Create a ZohoAPIClient by loading credentials for a client."""
     creds = load_credentials(client_name, config_dir)
-    
+
     return ZohoAPIClient(
         cookie=creds['cookie'],
         csrf_token=creds['csrf_token'],
