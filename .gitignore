@@ -25,9 +25,10 @@ venv/
 env/
 ENV/
 
-# IDEs
+# IDEs and AI tools
 .vscode/
 .idea/
+.claude/
 *.swp
 *.swo
 *~
