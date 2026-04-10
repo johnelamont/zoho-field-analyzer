@@ -10,13 +10,13 @@ long_description = readme_file.read_text(encoding='utf-8') if readme_file.exists
 
 setup(
     name='zoho-field-analyzer',
-    version='0.1.0',
+    version='1.0.0',
     description='Extract and analyze Zoho CRM metadata to understand field transformations',
     long_description=long_description,
     long_description_content_type='text/markdown',
-    author='Your Name',
-    author_email='your.email@example.com',
-    url='https://github.com/yourusername/zoho-field-analyzer',
+    author='John Lamont',
+    author_email='john@techledger.com',
+    url='https://github.com/johnelamont/zoho-field-analyzer',
     packages=find_packages(),
     python_requires='>=3.8',
     install_requires=[
