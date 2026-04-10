@@ -39,7 +39,8 @@ output/
 *.log
 
 # Configuration (contains sensitive credentials)
-config/
+config/*/
+!config/client_template.yaml
 
 # Temporary files
 tmp/
