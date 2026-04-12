@@ -43,6 +43,7 @@ def main():
         'requirements.txt',
         'README.md',
         'VERSION',
+        'docs/techledger-howto-outline.md',
     ]
 
     copied_files = []
@@ -50,7 +51,9 @@ def main():
     for name in root_files:
         src = root / name
         if src.exists():
-            shutil.copy2(src, dist / name)
+            dest = dist / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dest)
             copied_files.append(name)
         else:
             print(f"  WARNING: {name} not found, skipping")
@@ -105,6 +108,21 @@ def main():
         '    )\r\n'
         ')\r\n'
         '\r\n'
+        'echo Creating virtual environment...\r\n'
+        'if exist venv (\r\n'
+        '    echo Virtual environment already exists, skipping creation.\r\n'
+        ') else (\r\n'
+        '    python -m venv venv\r\n'
+        '    if errorlevel 1 (\r\n'
+        '        echo ERROR: Failed to create virtual environment.\r\n'
+        '        pause\r\n'
+        '        exit /b 1\r\n'
+        '    )\r\n'
+        ')\r\n'
+        '\r\n'
+        'echo Activating virtual environment...\r\n'
+        'call venv\\Scripts\\activate.bat\r\n'
+        '\r\n'
         'echo Installing dependencies...\r\n'
         'pip install -r requirements.txt\r\n'
         'if errorlevel 1 (\r\n'
@@ -114,7 +132,12 @@ def main():
         ')\r\n'
         '\r\n'
         'echo.\r\n'
-        'echo Setup complete! Run "python help.py" to get started.\r\n'
+        'echo Setup complete!\r\n'
+        'echo.\r\n'
+        'echo To activate the virtual environment in future sessions:\r\n'
+        'echo   venv\\Scripts\\activate\r\n'
+        'echo.\r\n'
+        'echo Then run "python help.py" to get started.\r\n'
         'pause\r\n',
         encoding='utf-8'
     )
@@ -142,15 +165,34 @@ def main():
         '    exit 1\n'
         'fi\n'
         '\n'
+        'echo "Creating virtual environment..."\n'
+        'if [ -d "venv" ]; then\n'
+        '    echo "Virtual environment already exists, skipping creation."\n'
+        'else\n'
+        '    python3 -m venv venv\n'
+        '    if [ $? -ne 0 ]; then\n'
+        '        echo "ERROR: Failed to create virtual environment."\n'
+        '        exit 1\n'
+        '    fi\n'
+        'fi\n'
+        '\n'
+        'echo "Activating virtual environment..."\n'
+        'source venv/bin/activate\n'
+        '\n'
         'echo "Installing dependencies..."\n'
-        'pip3 install -r requirements.txt\n'
+        'pip install -r requirements.txt\n'
         'if [ $? -ne 0 ]; then\n'
         '    echo "ERROR: Failed to install dependencies."\n'
         '    exit 1\n'
         'fi\n'
         '\n'
         'echo\n'
-        'echo "Setup complete! Run \'python3 help.py\' to get started."\n',
+        'echo "Setup complete!"\n'
+        'echo\n'
+        'echo "To activate the virtual environment in future sessions:"\n'
+        'echo "  source venv/bin/activate"\n'
+        'echo\n'
+        'echo "Then run \'python3 help.py\' to get started."\n',
         encoding='utf-8'
     )
     copied_files.append('setup.sh')

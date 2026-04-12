@@ -493,18 +493,6 @@ def show_status(root, clients):
 def show_setup():
     print(heading("SETUP - Credentials & Configuration"))
 
-    print(section("Step 0: Create client config directory"))
-    print(f"""
-  Create a directory under config/ for your client:
-
-{cmd("mkdir config/<client>")}
-
-  {DIM}Example:{RESET}
-{cmd("mkdir config/acme")}
-
-  {DIM}This is where save_curl.py will store per-app YAML credential files.{RESET}
-""")
-
     print(section("Step 1: Capture credentials from browser"))
     print(f"""
   For each Zoho product, open it in Chrome -> DevTools -> Network tab.
