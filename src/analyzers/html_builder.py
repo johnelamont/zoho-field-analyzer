@@ -609,6 +609,8 @@ body {
 .usage-list li.source-blueprint { border-left-color: var(--accent-orange); }
 .usage-list li.source-workflow { border-left-color: var(--accent-blue); }
 .usage-list li.source-function { border-left-color: var(--accent-green); }
+.usage-list li.source-widget { border-left-color: var(--accent-purple); }
+.usage-list li.source-creator { border-left-color: #e06c9f; }
 
 .usage-list .source-name {
   font-weight: 500;
@@ -983,7 +985,7 @@ function renderFieldDetail(mod, apiName) {
     f.entries.forEach(u => { html += usageItemHtml(u, 'entry'); }); html += '</ul></div>';
   }
   if (f.status === 'disabled') html += '<div class="empty-state" style="padding:40px"><div class="icon">&#128683;</div><p>This field is <strong>disabled</strong> (visible=false in Zoho). It is hidden from the UI and not available for editing.</p></div>';
-  else if (f.status === 'unreferenced') html += '<div class="empty-state" style="padding:40px"><div class="icon">&#128203;</div><p>This field is <strong>unreferenced</strong>. It is visible in Zoho and available for editing, but not referenced by any blueprint, workflow, or function.</p></div>';
+  else if (f.status === 'unreferenced') html += '<div class="empty-state" style="padding:40px"><div class="icon">&#128203;</div><p>This field is <strong>unreferenced</strong>. It is visible in Zoho and available for editing, but not referenced by any blueprint, workflow, function, widget, or Creator app.</p></div>';
   const main = document.getElementById('mainContent'); main.innerHTML = html; main.scrollTop = 0;
 }
 
@@ -1016,7 +1018,10 @@ function usageItemHtml(u, type) {
   } else if (type === 'entry') {
     details += '<div class="detail-line">' + (u.details.mandatory ? 'Required' : 'Optional') + '</div>';
   }
-  return '<li class="' + sourceClass + '"><div class="source-name"><span class="source-type-label">' + sourceLabel + '</span>' + productBadge + esc(u.source_name) + '</div>' + details + '</li>';
+  let displayName = u.source_name;
+  if (displayName.startsWith(sourceLabel + ':')) displayName = displayName.substring(sourceLabel.length + 1).trim();
+  if (displayName.startsWith(sourceLabel + ' ')) displayName = displayName.substring(sourceLabel.length + 1).trim();
+  return '<li class="' + sourceClass + '"><div class="source-name"><span class="source-type-label">' + sourceLabel + '</span>' + productBadge + esc(displayName) + '</div>' + details + '</li>';
 }
 
 function renderSearchResults() {

@@ -1,7 +1,8 @@
 {
   "permissions": {
     "allow": [
-      "Bash(python -c \":*)"
+      "Bash(python -c \":*)",
+      "Bash(grep -n \"^\\\\s*\\\\\\(must have\\\\|must have unique\\\\\\)\\\\? *[A-Z][A-Za-z_0-9]*$\\\\|^\\\\s*[A-Z][A-Za-z_0-9]*$\" c:/Users/johne/projects/zoho-field-analyzer/data/lenaswigs/raw/creator/Customer_Portal.ds)"
     ]
   }
 }

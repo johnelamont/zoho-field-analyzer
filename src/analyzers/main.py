@@ -45,6 +45,8 @@ from .usage import UsageTracker
 from .blueprint_analyzer import BlueprintAnalyzer
 from .workflow_analyzer import WorkflowAnalyzer
 from .deluge_analyzer import DelugeAnalyzer
+from .widget_analyzer import WidgetAnalyzer
+from .creator_analyzer import CreatorAnalyzer
 from .recruit.blueprint_analyzer import RecruitBlueprintAnalyzer
 from .recruit.workflow_analyzer import RecruitWorkflowAnalyzer
 from . import output
@@ -266,6 +268,30 @@ def run_analysis(raw_dir: Path, output_dir: Path, client_name: str = "Client"):
         logger.info(f"  Analyzing {product_name} functions from {product_dir}...")
         deluge_analyzer.analyze_all(product_dir, source_prefix=source_prefix,
                                     source_product=product_name)
+
+    # =====================================================
+    # Phase 5c: Analyze widgets (if present)
+    # =====================================================
+    widgets_dir = raw_dir / 'widgets'
+    if widgets_dir.exists():
+        logger.info("Phase 5c: Analyzing widgets...")
+        widget_analyzer = WidgetAnalyzer(rosetta, tracker)
+        widget_analyzer.analyze_all(widgets_dir)
+    else:
+        logger.info("Phase 5c: No widgets directory found, skipping")
+
+    # =====================================================
+    # Phase 5d: Analyze Creator .ds files (if present)
+    # =====================================================
+    # Creator is a separate product, so its data sits alongside crm/:
+    #   data/<client>/raw/creator/   (sibling to data/<client>/raw/crm/)
+    creator_dir = raw_dir.parent / 'creator'
+    if creator_dir.exists():
+        logger.info(f"Phase 5d: Analyzing Creator apps from {creator_dir}...")
+        creator_analyzer = CreatorAnalyzer(rosetta, tracker)
+        creator_analyzer.analyze_all(creator_dir)
+    else:
+        logger.info("Phase 5d: No creator directory found, skipping")
 
     # =====================================================
     # Phase 6: Generate outputs

@@ -12,6 +12,8 @@ import logging
 from pathlib import Path
 
 from src.analyzers.main import run_analysis, run_recruit_analysis
+from src.analyzers.creator_ds_parser import parse_ds_file
+from src.analyzers.creator_html_builder import build_creator_html
 
 logging.basicConfig(
     level=logging.INFO,
@@ -68,20 +70,47 @@ def main():
 Examples:
   python analyze.py --client blades --app crm
   python analyze.py --client blades --app recruit
+  python analyze.py --client blades --app creator
   python analyze.py --client blades --app all
         """,
     )
     parser.add_argument('--client', required=True, help='Client name (e.g. blades)')
-    parser.add_argument('--app', required=True, choices=['crm', 'recruit', 'all'],
-                        help='App to analyze (crm, recruit, or all)')
+    parser.add_argument('--app', required=True, choices=['crm', 'recruit', 'creator', 'all'],
+                        help='App to analyze (crm, recruit, creator, or all)')
     parser.add_argument('--data-dir', type=Path, default=Path('data'),
                         help='Base data directory (default: data/)')
 
     args = parser.parse_args()
 
-    apps_to_run = ['crm', 'recruit'] if args.app == 'all' else [args.app]
+    apps_to_run = ['crm', 'recruit', 'creator'] if args.app == 'all' else [args.app]
 
     for app in apps_to_run:
+        # Creator uses a different flow
+        if app == 'creator':
+            creator_dir = args.data_dir / args.client / 'raw' / 'creator'
+            if not creator_dir.exists():
+                if args.app == 'all':
+                    logger.info("No creator data found, skipping")
+                    continue
+                logger.error(f"No creator data found at {creator_dir}")
+                sys.exit(1)
+
+            ds_files = sorted(creator_dir.glob('*.ds'))
+            if not ds_files:
+                if args.app == 'all':
+                    logger.info("No .ds files found, skipping creator")
+                    continue
+                logger.error(f"No .ds files found in {creator_dir}")
+                sys.exit(1)
+
+            output_dir = _find_output_dir(args.data_dir, args.client)
+            for ds_file in ds_files:
+                logger.info(f"Analyzing Creator app: {ds_file.name}")
+                parsed_app = parse_ds_file(ds_file)
+                html_name = f"{args.client}_creator_{parsed_app.name.replace(' ', '_')}.html"
+                build_creator_html(parsed_app, output_dir / html_name)
+            continue
+
         raw_dir = _find_raw_dir(args.data_dir, args.client, app)
 
         if not raw_dir:

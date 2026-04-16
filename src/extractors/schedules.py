@@ -136,7 +136,7 @@ class SchedulesExtractor(BaseExtractor):
                 logger.info(f"  Fetching details...")
                 details = self.get_schedule_details(schedule_id)
 
-                detail_filename = f"schedule_{schedule_id}.json"
+                detail_filename = f"{self.sanitize_filename(schedule_name)} - {schedule_id}.json"
                 if details:
                     self.save_json(details, f"Schedules/{detail_filename}")
                     logger.info(f"  [OK] Saved detail")

@@ -207,6 +207,17 @@ class DelugeAnalyzer:
         lines = content.split('\n')
         source_name = f"{source_prefix}: {func_name}"
 
+        # Count header comment lines added during extraction (// Display_Name, // ID, etc.)
+        # so reported line numbers match what the user sees in Zoho's editor.
+        # If more/less comments are added to the top of function files, this offset
+        # needs to be adjusted to match.
+        header_offset = 0
+        for line in lines:
+            if line.startswith('//') or line.strip() == '':
+                header_offset += 1
+            else:
+                break
+
         # Phase 1: Identify invokeurl GET response variables and their modules
         invokeurl_responses = self._find_invokeurl_get_responses(content)
 
@@ -227,8 +238,9 @@ class DelugeAnalyzer:
 
             if var_name in record_vars:
                 module = record_vars[var_name]
-                line_num = content[:match.start()].count('\n') + 1
-                line_text = lines[line_num - 1] if line_num <= len(lines) else ''
+                raw_line = content[:match.start()].count('\n') + 1
+                line_num = max(1, raw_line - header_offset)
+                line_text = lines[raw_line - 1] if raw_line <= len(lines) else ''
 
                 # Determine if this is a condition evaluation or a value read
                 usage_type = self._classify_get_usage(line_text)
@@ -265,8 +277,9 @@ class DelugeAnalyzer:
 
             if var_name in invokeurl_responses:
                 module = invokeurl_responses[var_name]
-                line_num = content[:match.start()].count('\n') + 1
-                line_text = lines[line_num - 1] if line_num <= len(lines) else ''
+                raw_line = content[:match.start()].count('\n') + 1
+                line_num = max(1, raw_line - header_offset)
+                line_text = lines[raw_line - 1] if raw_line <= len(lines) else ''
 
                 usage_type = self._classify_get_usage(line_text)
 
@@ -302,8 +315,9 @@ class DelugeAnalyzer:
 
             if var_name in update_maps:
                 module = update_maps[var_name]
-                line_num = content[:match.start()].count('\n') + 1
-                line_text = lines[line_num - 1] if line_num <= len(lines) else ''
+                raw_line = content[:match.start()].count('\n') + 1
+                line_num = max(1, raw_line - header_offset)
+                line_text = lines[raw_line - 1] if raw_line <= len(lines) else ''
 
                 resolved = self.rosetta.resolve(module, api_name=field_name)
                 self.tracker.add_usage(FieldUsage(

@@ -28,6 +28,8 @@ class SourceType(Enum):
     BLUEPRINT = "blueprint"
     WORKFLOW = "workflow"
     FUNCTION = "function"
+    WIDGET = "widget"
+    CREATOR = "creator"
 
 
 class FieldStatus(Enum):
