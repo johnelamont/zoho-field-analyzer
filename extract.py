@@ -23,6 +23,7 @@ from src.extractors.modules import ModulesExtractor
 from src.extractors.cadences import CadencesExtractor
 from src.extractors.schedules import SchedulesExtractor
 from src.extractors.assignment_rules import AssignmentRulesExtractor
+from src.extractors.connections import ConnectionsExtractor
 from src.extractors.recruit.functions import RecruitFunctionsExtractor
 from src.extractors.recruit.modules import RecruitModulesExtractor
 from src.extractors.recruit.workflows import RecruitWorkflowsExtractor
@@ -46,6 +47,7 @@ APP_REGISTRY = {
         'cadences': CadencesExtractor,
         'schedules': SchedulesExtractor,
         'assignment_rules': AssignmentRulesExtractor,
+        'connections': ConnectionsExtractor,
     },
     'recruit': {
         'modules': RecruitModulesExtractor,

@@ -85,8 +85,8 @@ def example(desc, command):
 PRODUCTS = {
     'crm': {
         'suffix': None,
-        'dirs': ['modules', 'blueprints', 'workflows', 'functions', 'cadences_and_views', 'Schedules', 'assignment_rules'],
-        'extract_cmd': 'modules workflows blueprints functions cadences schedules assignment_rules',
+        'dirs': ['modules', 'blueprints', 'workflows', 'functions', 'cadences_and_views', 'Schedules', 'assignment_rules', 'connections'],
+        'extract_cmd': 'modules workflows blueprints functions cadences schedules assignment_rules connections',
         'extract_flags': '',
         'cred_domain': 'crm.zoho.com',
     },
@@ -131,6 +131,7 @@ EXTRACTOR_MAP = {
         'cadences': 'cadences',
         'schedules': 'schedules',
         'assignment_rules': 'assignment_rules',
+        'connections': 'connections',
     },
     'recruit': {
         'modules': 'modules',
@@ -345,7 +346,7 @@ def show_client_table(clients):
         print(''.join(parts))
 
     # Legend
-    print(f"\n  {DIM}CRM columns: modules/blueprints/workflows/functions/cadences/schedules/assignment_rules")
+    print(f"\n  {DIM}CRM columns: modules/blueprints/workflows/functions/cadences/schedules/assignment_rules/connections")
     print(f"  Recruit: modules/blueprints/workflows/functions")
     print(f"  Flow: flows/functions/connections")
     print(f"  Numbers = file count. {GREEN}N{RESET} = extracted. {RED}--{RESET} = missing.{RESET}")
@@ -595,7 +596,7 @@ def show_extract():
   {'-' * 70}
   crm        modules, workflows, blueprints,    crm.zoho.com
              functions, cadences, schedules,
-             assignment_rules
+             assignment_rules, connections
   recruit    modules, workflows, blueprints,    recruit.zoho.com
              functions
   flow       flows, functions, connections       flow.zoho.com
@@ -699,7 +700,8 @@ def show_products():
   {BOLD}Product    App Key      Credentials From          Types{RESET}
   {'-' * 78}
   CRM        crm          crm.zoho.com              modules, workflows, blueprints, functions,
-                                                    cadences, schedules, assignment_rules
+                                                    cadences, schedules, assignment_rules,
+                                                    connections
   Recruit    recruit      recruit.zoho.com          modules, workflows, blueprints, functions
   Flow       flow         flow.zoho.com             flows, functions, connections
   Analytics  analytics    analytics.zoho.com        workspaces

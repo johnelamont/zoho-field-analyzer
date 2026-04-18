@@ -14,6 +14,7 @@ from pathlib import Path
 from src.analyzers.main import run_analysis, run_recruit_analysis
 from src.analyzers.creator_ds_parser import parse_ds_file
 from src.analyzers.creator_html_builder import build_creator_html
+from src.analyzers.alerts.runner import run_alerts
 
 logging.basicConfig(
     level=logging.INFO,
@@ -132,6 +133,15 @@ Examples:
 
         if app == 'crm':
             run_analysis(raw_dir, output_dir, client_name=client_name)
+
+            # Run consolidated alerts report after CRM analysis
+            # (uses data from raw/crm/ and raw/flow/)
+            raw_root = raw_dir.parent  # data/<client>/raw/
+            try:
+                run_alerts(raw_root, output_dir, client_name=client_name)
+            except Exception as e:
+                logger.warning(f"Alert report failed: {e}")
+
         elif app == 'recruit':
             run_recruit_analysis(raw_dir, output_dir, client_name=client_name)
 
