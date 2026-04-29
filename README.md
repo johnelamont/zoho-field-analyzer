@@ -25,6 +25,12 @@ python extract.py --client acme --app crm --meta all
 
 # Run analysis and generate HTML report
 python analyze.py --client acme --app crm
+
+# (optional) Snapshot the current extraction so a future run can be diffed against it
+python snapshot.py --client acme --app crm --label baseline
+
+# (later, after work has been done in Zoho and re-extracted)
+python diff.py --client acme --app crm
 ```
 
 Run `python help.py` for the full context-aware help system.
@@ -45,6 +51,9 @@ Run `python help.py` for the full context-aware help system.
 zoho-field-analyzer/
 ├── extract.py                    # Extraction CLI
 ├── analyze.py                    # Analysis CLI
+├── analyze_creator.py            # Creator-specific field analysis CLI
+├── snapshot.py                   # Versioned snapshot of raw extraction (work in progress)
+├── diff.py                       # Diff snapshots / snapshot vs current (work in progress)
 ├── save_curl.py                  # Credential capture tool
 ├── help.py                       # Context-aware help system
 ├── build.py                      # Distribution packaging
@@ -151,6 +160,48 @@ The analysis produces an interactive, self-contained HTML report:
 - **Unreferenced field detection** for cleanup opportunities
 - **Search and filter** by field name, API name, or type
 - **Cross-product badges** showing usage from CRM, Recruit, Flow, etc.
+
+## Snapshots & Diffs (Work in Progress)
+
+A snapshot captures the current `data/<client>/raw/<app>/` extraction so a later
+extraction can be compared against it. Useful as proof-of-work and as client
+documentation of what changed between two points in time.
+
+```bash
+# Take a snapshot of the current CRM extraction (auto-versioned: v1, v2, ...)
+python snapshot.py --client acme --app crm --label baseline
+
+# Snapshot every app present
+python snapshot.py --client acme --app all
+
+# List existing snapshots
+python snapshot.py --client acme --list
+
+# Diff the latest snapshot against the current extraction
+python diff.py --client acme --app crm
+
+# Diff two specific snapshots
+python diff.py --client acme --app crm --from v1 --to v2
+
+# Diff every app that has snapshots
+python diff.py --client acme --app all
+```
+
+Each diff run creates a timestamped folder under `data/<client>/diffs/` with:
+
+- **`diff.html`** — interactive viewer; click any changed file to see a unified
+  diff or a side-by-side comparison
+- **`diff.md`** — exec summary suitable for client emails / engagement reports
+- **`audit.csv`** — structural-only audit-trail changes
+  (`modified_by` / `last_modified_by`) captured separately
+
+Volatile fields (timestamps, last-execution times, our extraction header line,
+etc.) are stripped before comparison so re-extracting unchanged data shows zero
+differences.
+
+> This is a developing feature — feedback welcome. The current implementation
+> is file-level. Semantic interpreters (e.g. "2 fields added to Leads",
+> "criteria changed on Workflow X") are planned.
 
 ## Rate Limiting
 

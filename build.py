@@ -35,10 +35,13 @@ def main():
     # Files to copy from repo root
     root_files = [
         'analyze.py',
+        'analyze_creator.py',
         'connection_audit.py',
+        'diff.py',                   # NOTE: Diff/snapshot is a work in progress
         'extract.py',
         'help.py',
         'save_curl.py',
+        'snapshot.py',               # NOTE: Diff/snapshot is a work in progress
         'webhook_xref.py',
         'requirements.txt',
         'README.md',
