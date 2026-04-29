@@ -12,6 +12,8 @@ what's available for each client and what commands to run next.
     python help.py setup               Credential setup guide
     python help.py extract             All extraction commands
     python help.py analyze             Analysis commands
+    python help.py snapshot            Snapshot commands (versioned raw copies)
+    python help.py diff                Diff commands (compare snapshots)
     python help.py products            Multi-product guide
     python help.py data                Directory structure
     python help.py all                 Everything
@@ -25,6 +27,8 @@ what's available for each client and what commands to run next.
       analyze    = Client + App only        (runs full pipeline)
       setup      = Client + App only        (same as save_curl)
       status     = Client only              (shows everything)
+      snapshot   = Client + App only        (auto-versions raw extraction)
+      diff       = Client + App only        (compares snapshot vs current/snapshot)
 
   Examples:
     python help.py blades save_curl recruit           # creds for all of Recruit
@@ -159,7 +163,8 @@ ALL_META_TYPES = set()
 for pmap in EXTRACTOR_MAP.values():
     ALL_META_TYPES.update(pmap.keys())
 
-KNOWN_ACTIONS = {'save_curl', 'extract', 'analyze', 'setup', 'status'}
+KNOWN_ACTIONS = {'save_curl', 'extract', 'analyze', 'setup', 'status',
+                 'snapshot', 'diff'}
 
 
 # =====================================================
@@ -692,6 +697,87 @@ def show_analyze():
 """)
 
 
+def show_snapshot():
+    print(heading("SNAPSHOT - Versioned copies of raw extractions"))
+
+    print(section("What it does"))
+    print(f"""
+  Copies the current {BOLD}data/<client>/raw/<app>/{RESET} into a versioned snapshot
+  under {BOLD}data/<client>/snapshots/v<N>/<app>/{RESET}.
+
+  Each app has its own counter (CRM v1, v2, v3 ... independent of Flow's).
+  Use these snapshots later as a 'before' baseline for diff comparisons.
+""")
+
+    print(section("Commands"))
+    print(f"""
+{example("Snapshot one app (auto-versioned)", "python snapshot.py --client acme --app crm")}
+{example("Snapshot every app present", "python snapshot.py --client acme --app all")}
+{example("Snapshot with a label", "python snapshot.py --client acme --app crm --label baseline")}
+{example("List existing snapshots", "python snapshot.py --client acme --list")}
+""")
+
+    print(section("Output layout"))
+    print(f"""
+  {BOLD}data/<client>/snapshots/v<N>/<app>/{RESET}      {DIM}Full copy of raw/<app>{RESET}
+  {BOLD}data/<client>/snapshots/manifest.yaml{RESET}    {DIM}Metadata + last-per-app pointer{RESET}
+
+  The {BOLD}*{RESET} marker in --list output marks the most-recent snapshot per app.
+  That's the default 'from' side when running diff.
+""")
+
+    print(section("Typical workflow"))
+    print(f"""
+  1. {cmd("python extract.py --client acme --app crm --meta all")}
+  2. {cmd("python snapshot.py --client acme --app crm --label before-cleanup")}
+  3. (do work in Zoho)
+  4. {cmd("python extract.py --client acme --app crm --meta all")}
+  5. {cmd("python diff.py --client acme --app crm")}     {DIM}# compares v1 vs current{RESET}
+""")
+
+
+def show_diff():
+    print(heading("DIFF - Compare snapshots and report changes"))
+
+    print(section("What it does"))
+    print(f"""
+  Compares two extraction trees (snapshot vs current, or two snapshots)
+  and produces three artifacts:
+
+  {BOLD}diff.html{RESET}    Interactive viewer (filter by change type / category, search)
+  {BOLD}diff.md{RESET}      Clean markdown summary - paste into client emails / docs
+  {BOLD}diff.csv{RESET}     One row per change - filterable in Excel
+
+  Volatile fields ({DIM}modified_time, last_execution_time, etc.{RESET}) are stripped
+  before comparison so re-extracting unchanged data shows zero differences.
+""")
+
+    print(section("Commands"))
+    print(f"""
+{example("Latest snapshot vs current (default)", "python diff.py --client acme --app crm")}
+{example("Specific snapshot vs current", "python diff.py --client acme --app crm --from v1")}
+{example("Two snapshots", "python diff.py --client acme --app crm --from v1 --to v2")}
+{example("Diff every app with snapshots", "python diff.py --client acme --app all")}
+""")
+
+    print(section("Output layout"))
+    print(f"""
+  {BOLD}data/<client>/diffs/<app>_<from>-vs-<to>_<timestamp>/{RESET}
+    diff.html
+    diff.md
+    diff.csv
+
+  Each run creates a new timestamped folder so prior reports are preserved.
+""")
+
+    print(section("Side labels"))
+    print(f"""
+  {BOLD}vN{RESET}         A specific snapshot version (e.g. v1, v2)
+  {BOLD}latest{RESET}     The most recent snapshot for that app (default --from)
+  {BOLD}current{RESET}    The current data/<client>/raw/<app>/ extraction (default --to)
+""")
+
+
 def show_products():
     print(heading("MULTI-PRODUCT SETUP"))
 
@@ -810,6 +896,8 @@ def show_all(root, clients):
     show_setup()
     show_extract()
     show_analyze()
+    show_snapshot()
+    show_diff()
     show_products()
     show_data()
 
@@ -1089,6 +1177,10 @@ TOPICS_STATIC = {
     'extract': show_extract,
     'analyze': show_analyze,
     'analysis': show_analyze,
+    'snapshot': show_snapshot,
+    'snapshots': show_snapshot,
+    'diff': show_diff,
+    'diffs': show_diff,
     'products': show_products,
     'multi': show_products,
     'data': show_data,
