@@ -4,7 +4,12 @@ Extracts blueprint configurations and transition logic from Zoho CRM
 """
 from pathlib import Path
 from typing import Dict, Any, List, Optional
+import codecs
+import html as html_lib
+import json
 import logging
+import re
+import time
 
 from .base import BaseExtractor
 from ..api.zoho_client import ZohoAPIClient
@@ -16,12 +21,12 @@ class BlueprintsExtractor(BaseExtractor):
     """Extract blueprints from Zoho CRM"""
     
     def __init__(self, client: ZohoAPIClient, output_dir: Path, client_name: str,
-                 org_id: str, blueprint_id: Optional[str] = None, 
-                 module: Optional[str] = None, with_transitions: bool = False,
+                 org_id: str, blueprint_id: Optional[str] = None,
+                 module: Optional[str] = None, with_transitions: bool = True,
                  rate_limit_config: Optional[Dict[str, Any]] = None):
         """
         Initialize blueprints extractor
-        
+
         Args:
             client: Zoho API client
             output_dir: Output directory
@@ -30,6 +35,8 @@ class BlueprintsExtractor(BaseExtractor):
             blueprint_id: Optional specific blueprint ID to extract
             module: Optional module name (required if blueprint_id provided)
             with_transitions: Whether to extract detailed transition information
+                (default True — pulls per-transition Actions.Deluge bindings,
+                argument mappings, and function bodies)
             rate_limit_config: Rate limiting configuration from YAML
         """
         super().__init__(client, output_dir, client_name)
@@ -37,11 +44,13 @@ class BlueprintsExtractor(BaseExtractor):
         self.blueprints_dir.mkdir(exist_ok=True)
         self.transitions_dir = self.blueprints_dir / 'transitions'
         self.transitions_dir.mkdir(exist_ok=True)
+        self.functions_sidecar_dir = self.transitions_dir / 'functions'
+        self.functions_sidecar_dir.mkdir(exist_ok=True)
         self.org_id = org_id
         self.blueprint_id = blueprint_id
         self.module = module
         self.with_transitions = with_transitions
-        
+
         # Rate limiting configuration
         self.rate_limit_config = rate_limit_config or {}
         self.base_delay = self.rate_limit_config.get('base_delay', 4.0)
@@ -49,6 +58,9 @@ class BlueprintsExtractor(BaseExtractor):
         self.cooldown_enabled = cooldown_config.get('enabled', True)
         self.cooldown_after = cooldown_config.get('after_requests', 76)
         self.cooldown_duration = cooldown_config.get('duration', 180)  # 3 minutes default
+
+        # Dedupe Deluge sidecar writes by function_definition_id across a run
+        self._deluge_sidecars_written: Dict[str, str] = {}
     
     def get_extractor_name(self) -> str:
         return "blueprints"
@@ -271,7 +283,127 @@ class BlueprintsExtractor(BaseExtractor):
         
         return field_updates
     
-    def process_blueprint_transitions(self, blueprint_data: Dict[str, Any], 
+    # --- Deluge binding enrichment (WorkFlowDeluge.do edit page) -------------
+
+    @staticmethod
+    def _input_value(html: str, input_id: str) -> Optional[str]:
+        """Extract value="..." from <input id="{input_id}"> in the page HTML.
+
+        Handles both single- and double-quoted attributes and DOTALL so the
+        dreScript multi-line body is captured intact.
+        """
+        pattern = (
+            r"<input[^>]*\bid\s*=\s*['\"]?" + re.escape(input_id)
+            + r"['\"]?[^>]*\bvalue\s*=\s*(['\"])(.*?)\1"
+        )
+        m = re.search(pattern, html, re.DOTALL)
+        return m.group(2) if m else None
+
+    @staticmethod
+    def _decode_dre_script(raw: Optional[str]) -> str:
+        """Decode the HTML-entity-encoded Deluge body from dreScript."""
+        if not raw:
+            return ''
+        return html_lib.unescape(raw)
+
+    @staticmethod
+    def _parse_arguments(html: str) -> List[Dict[str, Any]]:
+        """Pull the JSON array from wfdeluge.loadArgumentsOnEdit([...]);"""
+        m = re.search(
+            r"wfdeluge\.loadArgumentsOnEdit\(\s*(\[.*?\])\s*\)\s*;",
+            html, re.DOTALL,
+        )
+        if not m:
+            return []
+        try:
+            return json.loads(m.group(1))
+        except json.JSONDecodeError as e:
+            logger.warning(f"      Could not parse argument mapping JSON: {e}")
+            return []
+
+    @staticmethod
+    def _parse_related_rules(html: str) -> List[Dict[str, Any]]:
+        """Decode the trailing relatedRulesArray (string of \\xNN-escaped JSON)."""
+        m = re.search(r'relatedRulesArray\s*=\s*"((?:\\.|[^"\\])*)"', html)
+        if not m:
+            return []
+        try:
+            decoded = codecs.decode(m.group(1), 'unicode_escape')
+            return json.loads(decoded)
+        except (UnicodeDecodeError, json.JSONDecodeError) as e:
+            logger.debug(f"      Could not parse relatedRulesArray: {e}")
+            return []
+
+    def _fetch_deluge_binding_details(
+            self, wf_deluge_id: str, func_display_name: str
+    ) -> Optional[Dict[str, Any]]:
+        """Fetch and parse the WorkFlowDeluge.do edit page for one binding.
+
+        Returns a dict with function_definition_id, function_api_name,
+        return_type, module, arguments, deluge_body, related_rules. None if
+        the call failed or the page didn't contain the expected hidden inputs.
+        """
+        url = f"https://{self.client.crm_domain}/crm/org{self.org_id}/WorkFlowDeluge.do"
+        params = {
+            'step': 'associateCustomFunctionInZohoCreator',
+            'funcName': func_display_name,
+            'wfDelugeId': wf_deluge_id,
+            'action': 'edit',
+            'fromSource': 'Blueprint_Transition',
+            'fromSrc': 'rule',
+        }
+        try:
+            response = self.client.session.get(url, params=params)
+        except Exception as e:
+            logger.warning(f"      Binding fetch error for {wf_deluge_id}: {e}")
+            return None
+
+        if response.status_code != 200:
+            logger.warning(
+                f"      Binding fetch HTTP {response.status_code} for {wf_deluge_id}"
+            )
+            return None
+
+        body = response.text or ''
+        # Rate-limit detection: Zoho returns an HTML error page (no dreFunctionId)
+        if 'dreFunctionId' not in body:
+            preview = body[:200].replace('\n', ' ')
+            logger.warning(
+                f"      Binding fetch returned unexpected payload for {wf_deluge_id}: {preview}"
+            )
+            return None
+
+        return {
+            'function_definition_id': self._input_value(body, 'dreFunctionId'),
+            'function_api_name': self._input_value(body, 'dreFuncName'),
+            'function_display_name': self._input_value(body, 'confdelugeFuncName'),
+            'return_type': self._input_value(body, 'functionReturnType'),
+            'language': self._input_value(body, 'language'),
+            'module': self._input_value(body, 'entityType'),
+            'arguments': self._parse_arguments(body),
+            'deluge_body': self._decode_dre_script(self._input_value(body, 'dreScript')),
+            'related_rules': self._parse_related_rules(body),
+        }
+
+    def _write_deluge_sidecar(
+            self, function_definition_id: str, function_api_name: str, body: str
+    ) -> str:
+        """Write Deluge body to sidecar, deduping by function_definition_id.
+
+        Returns the filename (not full path) that was written or already exists.
+        """
+        if function_definition_id in self._deluge_sidecars_written:
+            return self._deluge_sidecars_written[function_definition_id]
+        safe_name = self.sanitize_filename(function_api_name or 'unnamed')
+        filename = f"{safe_name}_{function_definition_id}.deluge"
+        filepath = self.functions_sidecar_dir / filename
+        filepath.write_text(body, encoding='utf-8')
+        self._deluge_sidecars_written[function_definition_id] = filename
+        return filename
+
+    # ------------------------------------------------------------------------
+
+    def process_blueprint_transitions(self, blueprint_data: Dict[str, Any],
                                      module: str, layout_id: str,
                                      blueprint_id: str) -> Dict[str, Any]:
         """
@@ -324,27 +456,58 @@ class BlueprintsExtractor(BaseExtractor):
             
             if transition_details:
                 # Save raw transition details
-                transition_filename = f"{self.sanitize_filename(transition_name)}_{transition_id}.json"
-                transition_filepath = self.transitions_dir / f"{blueprint_id}_{transition_filename}"
-                self.save_json(transition_details, f"blueprints/transitions/{blueprint_id}_{transition_filename}")
+                # Name first for human readability: <transition>_<blueprint_id>_<transition_id>.json
+                safe_name = self.sanitize_filename(transition_name).replace(' ', '_')
+                transition_filename = f"{safe_name}_{blueprint_id}_{transition_id}.json"
+                transition_filepath = self.transitions_dir / transition_filename
+                self.save_json(transition_details, f"blueprints/transitions/{transition_filename}")
                 
                 # Extract field updates
                 field_updates = self.extract_field_updates_from_transition(transition_details)
                 
-                # Extract function calls from Actions.Deluge
+                # Extract function calls from Actions.Deluge, enriched with
+                # argument mappings + function body from WorkFlowDeluge.do
+                # (one extra HTTP per binding — throttled by base_delay)
+                # TODO: parallel Actions.Webhook enrichment is not implemented yet.
                 function_calls = []
                 try:
                     actions = transition_details.get('Actions', {})
                     if actions:
                         deluge_functions = actions.get('Deluge', [])
-                        
+
                         for func in deluge_functions:
-                            function_calls.append({
-                                'function_id': func.get('Id'),
-                                'function_name': func.get('Name'),
+                            binding_id = func.get('Id')
+                            display_name = func.get('Name')
+                            entry = {
+                                'function_id': binding_id,
+                                'function_name': display_name,
                                 'relation_type': func.get('relationType'),  # 0=after, 1=before
-                                'description': func.get('description', '')
-                            })
+                                'description': func.get('description', ''),
+                            }
+                            if binding_id and display_name:
+                                if self.base_delay > 0:
+                                    time.sleep(self.base_delay)
+                                details = self._fetch_deluge_binding_details(
+                                    binding_id, display_name
+                                )
+                                if details:
+                                    entry['function_definition_id'] = details.get('function_definition_id')
+                                    entry['function_api_name'] = details.get('function_api_name')
+                                    entry['module'] = details.get('module')
+                                    entry['return_type'] = details.get('return_type')
+                                    entry['language'] = details.get('language')
+                                    entry['arguments'] = details.get('arguments', [])
+                                    entry['related_rules'] = details.get('related_rules', [])
+                                    func_def_id = details.get('function_definition_id')
+                                    body = details.get('deluge_body') or ''
+                                    if func_def_id and body:
+                                        sidecar = self._write_deluge_sidecar(
+                                            func_def_id,
+                                            details.get('function_api_name') or display_name,
+                                            body,
+                                        )
+                                        entry['deluge_body_file'] = sidecar
+                            function_calls.append(entry)
                 except Exception as e:
                     logger.error(f"      Error extracting functions: {e}")
                 

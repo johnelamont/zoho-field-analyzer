@@ -24,6 +24,7 @@ from src.extractors.cadences import CadencesExtractor
 from src.extractors.schedules import SchedulesExtractor
 from src.extractors.assignment_rules import AssignmentRulesExtractor
 from src.extractors.connections import ConnectionsExtractor
+from src.extractors.templates import TemplatesExtractor
 from src.extractors.recruit.functions import RecruitFunctionsExtractor
 from src.extractors.recruit.modules import RecruitModulesExtractor
 from src.extractors.recruit.workflows import RecruitWorkflowsExtractor
@@ -48,6 +49,7 @@ APP_REGISTRY = {
         'schedules': SchedulesExtractor,
         'assignment_rules': AssignmentRulesExtractor,
         'connections': ConnectionsExtractor,
+        'templates': TemplatesExtractor,
     },
     'recruit': {
         'modules': RecruitModulesExtractor,
@@ -152,6 +154,13 @@ def build_extractor(extractor_class, client, output_dir, client_name, creds, arg
             org_id=creds['org_id'],
         )
 
+    # CRM templates — rate limiting (HTML detail pages are heavy)
+    if extractor_class is TemplatesExtractor:
+        return extractor_class(
+            client, output_dir, client_name,
+            rate_limit_config=creds.get('rate_limiting', {}),
+        )
+
     # Default: (client, output_dir, client_name)
     return extractor_class(client, output_dir, client_name)
 
@@ -174,8 +183,10 @@ Examples:
                         help='Zoho application')
     parser.add_argument('--meta', nargs='+', required=True,
                         help='Meta types to extract (or "all")')
-    parser.add_argument('--with-transitions', action='store_true',
-                        help='Fetch transition details for blueprints')
+    parser.add_argument('--with-transitions', action=argparse.BooleanOptionalAction,
+                        default=True,
+                        help='Fetch per-transition details for blueprints '
+                             '(default: True). Use --no-with-transitions to skip.')
     parser.add_argument('--with-field-updates', action='store_true',
                         help='Fetch field update details for workflows')
     parser.add_argument('--status', help='Filter blueprints by status (active, inactive, draft)')

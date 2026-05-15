@@ -89,8 +89,8 @@ def example(desc, command):
 PRODUCTS = {
     'crm': {
         'suffix': None,
-        'dirs': ['modules', 'blueprints', 'workflows', 'functions', 'cadences_and_views', 'Schedules', 'assignment_rules', 'connections'],
-        'extract_cmd': 'modules workflows blueprints functions cadences schedules assignment_rules connections',
+        'dirs': ['modules', 'blueprints', 'workflows', 'functions', 'cadences_and_views', 'Schedules', 'assignment_rules', 'connections', 'templates'],
+        'extract_cmd': 'modules workflows blueprints functions cadences schedules assignment_rules connections templates',
         'extract_flags': '',
         'cred_domain': 'crm.zoho.com',
     },
@@ -136,6 +136,7 @@ EXTRACTOR_MAP = {
         'schedules': 'schedules',
         'assignment_rules': 'assignment_rules',
         'connections': 'connections',
+        'templates': 'templates',
     },
     'recruit': {
         'modules': 'modules',
@@ -351,7 +352,7 @@ def show_client_table(clients):
         print(''.join(parts))
 
     # Legend
-    print(f"\n  {DIM}CRM columns: modules/blueprints/workflows/functions/cadences/schedules/assignment_rules/connections")
+    print(f"\n  {DIM}CRM columns: modules/blueprints/workflows/functions/cadences/schedules/assignment_rules/connections/templates")
     print(f"  Recruit: modules/blueprints/workflows/functions")
     print(f"  Flow: flows/functions/connections")
     print(f"  Numbers = file count. {GREEN}N{RESET} = extracted. {RED}--{RESET} = missing.{RESET}")
@@ -440,26 +441,34 @@ def show_client_detail(clients):
 def show_overview(root=None, clients=None):
     print(heading("ZOHO FIELD ANALYZER - COMMAND REFERENCE"))
     print(f"""
-{BOLD}Three-step workflow:{RESET}
+{BOLD}Core workflow:{RESET}
 
   {MAGENTA}1. SETUP{RESET}     Save credentials from browser DevTools
   {MAGENTA}2. EXTRACT{RESET}   Pull raw data from Zoho APIs
   {MAGENTA}3. ANALYZE{RESET}   Generate field analysis + HTML report
+
+{BOLD}Change tracking (work in progress):{RESET}
+
+  {MAGENTA}4. SNAPSHOT{RESET}  Versioned copy of an extraction (proof-of-work baseline)
+  {MAGENTA}5. DIFF{RESET}      Compare snapshot vs current (or two snapshots)
 
 {BOLD}Targeted commands (4 dimensions):{RESET}
 
   {YELLOW}python help.py <client> <action> [app] [type...]{RESET}
 
   {DIM}Dimensions:
-    Client = blades, lamont, etc.         (who)
-    Action = save_curl, extract, analyze  (what)
-    App    = crm (default), recruit, flow (where)
-    Type   = modules, workflows, etc.     (which data)
+    Client = blades, lamont, etc.                   (who)
+    Action = save_curl, extract, analyze,           (what)
+             snapshot, diff
+    App    = crm (default), recruit, flow           (where)
+    Type   = modules, workflows, etc.               (which data)
 
   Not every action uses every dimension:
     save_curl  Client + App               creds cover the whole app
     extract    Client + App + Type        pick which metadata to pull
     analyze    Client + App               runs full analysis pipeline
+    snapshot   Client + App               versioned copy of raw extraction
+    diff       Client + App               compare snapshot vs current
     status     Client                     shows everything for a client{RESET}
 
 {BOLD}Examples:{RESET}
@@ -470,6 +479,8 @@ def show_overview(root=None, clients=None):
   {YELLOW}python help.py blades extract crm functions{RESET}       {DIM}# Extract CRM functions{RESET}
   {YELLOW}python help.py blades extract functions{RESET}            {DIM}# Same (crm is default){RESET}
   {YELLOW}python help.py lamont analyze crm{RESET}                  {DIM}# Run CRM analysis{RESET}
+  {YELLOW}python snapshot.py --client blades --app crm{RESET}       {DIM}# Snapshot a baseline{RESET}
+  {YELLOW}python diff.py --client blades --app crm{RESET}           {DIM}# Diff latest snapshot vs current{RESET}
   {YELLOW}python help.py blades status{RESET}                       {DIM}# Status for one client{RESET}
 
 {BOLD}Reference docs:{RESET}
@@ -479,6 +490,8 @@ def show_overview(root=None, clients=None):
   {YELLOW}python help.py setup{RESET}       Credential setup & configuration
   {YELLOW}python help.py extract{RESET}     All extraction commands
   {YELLOW}python help.py analyze{RESET}     Analysis pipeline & output files
+  {YELLOW}python help.py snapshot{RESET}    Versioned raw extractions (baselines)
+  {YELLOW}python help.py diff{RESET}        Compare snapshots / snapshot vs current
   {YELLOW}python help.py products{RESET}    Multi-product guide (Recruit, Flow)
   {YELLOW}python help.py data{RESET}        Directory structure reference
   {YELLOW}python help.py all{RESET}         Show everything""")
@@ -601,7 +614,8 @@ def show_extract():
   {'-' * 70}
   crm        modules, workflows, blueprints,    crm.zoho.com
              functions, cadences, schedules,
-             assignment_rules, connections
+             assignment_rules, connections,
+             templates
   recruit    modules, workflows, blueprints,    recruit.zoho.com
              functions
   flow       flows, functions, connections       flow.zoho.com
@@ -739,17 +753,34 @@ def show_snapshot():
 def show_diff():
     print(heading("DIFF - Compare snapshots and report changes"))
 
+    print(section("Prerequisite: take a snapshot first"))
+    print(f"""
+  Diff compares against {BOLD}snapshots{RESET}, so you need at least one before you
+  can run a meaningful diff. The typical sequence is:
+
+  1. {YELLOW}python extract.py --client acme --app crm --meta all{RESET}     {DIM}# initial pull{RESET}
+  2. {YELLOW}python snapshot.py --client acme --app crm --label baseline{RESET}  {DIM}# freeze it{RESET}
+  3. (do work in Zoho){RESET}
+  4. {YELLOW}python extract.py --client acme --app crm --meta all{RESET}     {DIM}# re-pull{RESET}
+  5. {YELLOW}python diff.py --client acme --app crm{RESET}                   {DIM}# v1 vs current{RESET}
+
+  See {YELLOW}python help.py snapshot{RESET} for how snapshots are versioned and stored.
+""")
+
     print(section("What it does"))
     print(f"""
   Compares two extraction trees (snapshot vs current, or two snapshots)
-  and produces three artifacts:
+  and produces:
 
-  {BOLD}diff.html{RESET}    Interactive viewer (filter by change type / category, search)
+  {BOLD}diff.html{RESET}    Interactive viewer (filter by change type / category, search;
+                click a file to see unified or side-by-side diff)
   {BOLD}diff.md{RESET}      Clean markdown summary - paste into client emails / docs
-  {BOLD}diff.csv{RESET}     One row per change - filterable in Excel
+  {BOLD}audit.csv{RESET}    Audit-trail-only changes ({DIM}modified_by, last_modified_by{RESET})
+                captured separately so structural changes stay uncluttered
 
-  Volatile fields ({DIM}modified_time, last_execution_time, etc.{RESET}) are stripped
-  before comparison so re-extracting unchanged data shows zero differences.
+  Volatile fields ({DIM}modified_time, last_execution_time, last_executed_time, etc.{RESET})
+  are stripped before comparison so re-extracting unchanged data shows zero
+  differences.
 """)
 
     print(section("Commands"))
@@ -765,7 +796,7 @@ def show_diff():
   {BOLD}data/<client>/diffs/<app>_<from>-vs-<to>_<timestamp>/{RESET}
     diff.html
     diff.md
-    diff.csv
+    audit.csv
 
   Each run creates a new timestamped folder so prior reports are preserved.
 """)
@@ -787,7 +818,7 @@ def show_products():
   {'-' * 78}
   CRM        crm          crm.zoho.com              modules, workflows, blueprints, functions,
                                                     cadences, schedules, assignment_rules,
-                                                    connections
+                                                    connections, templates
   Recruit    recruit      recruit.zoho.com          modules, workflows, blueprints, functions
   Flow       flow         flow.zoho.com             flows, functions, connections
   Analytics  analytics    analytics.zoho.com        workspaces
