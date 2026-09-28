@@ -21,10 +21,10 @@ def parse_curl(text):
 
     result = {'headers': {}, 'cookie': None, 'url': None}
 
-    # Extract URL
-    m = re.search(r"curl\s+'([^']+)'", text)
+    # Extract URL (newer Chrome/Edge emit `curl --url '...'`)
+    m = re.search(r"curl\s+(?:--url\s+)?'([^']+)'", text)
     if not m:
-        m = re.search(r'curl\s+"([^"]+)"', text)
+        m = re.search(r'curl\s+(?:--url\s+)?"([^"]+)"', text)
     if m:
         result['url'] = m.group(1)
 
